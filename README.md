@@ -11,6 +11,10 @@ All MS Performance apps from **one link**. Add this repository once as a source 
 | Shift Coach | `msp_shiftcoach` | 1.0.0 | Shift point and launch revs as lights on the head-up display |
 | Welcome Show | `msp_welcome` | 1.0.0 | A light show and your own sound when you get in |
 | Light Show | `sheyar_lightshow` | 1.1.0 | The car's outside lights for meets and videos ([details](docs/LIGHTSHOW.md)) |
+| Speed Cameras | `sheyar_speedcam` | 1.0.0 | Speed cameras ahead on the head-up display ([details](docs/SPEEDCAM.md)) |
+| M-Copilot | `m_copilot` | 2.0.0 | From M-Copilot ([details](sources/m-copilot/README.md)) |
+| Spotify | `spotify` | 2.0.0 | From M-Copilot's repository ([details](sources/m-copilot/README.md)) |
+| Sideways | `sideways` | 0.6.6 | Drift analyser, a fixed copy of jaimeen77-cmyk's Sideways (GPL-3.0, [details](sources/sideways-mgu/README.md)) |
 
 ## Install (car)
 1. The car needs root access and MGU Store installed.
@@ -83,6 +87,12 @@ python3 kit/tools/build.py --preview-only msp_fuelcost
 node kit/tools/preview.js dist/msp_fuelcost preview/out wait=3 render
 ```
 
+## How the repository is laid out
+- `apps/` with `kit/`: the MS Performance apps, Light Show and Speed Cameras (one shared kit).
+- `sources/m-copilot/` and `sources/sideways-mgu/`: those repositories as they were, each with its own kit, build and
+  licence (GPL-3.0), because their kits differ from the one above. `mgu-repo.json` lists all three folders, so the
+  Store shows every app from this one source.
+
 ## Where the code comes from
 - New, by MS Performance: every app's `main.js`, `app.json`, `icon.png`; `msp_ui.js`; Shift Coach's `coach.js`,
   `hud.js`; Welcome Show's `welcome.js`, `sounds.js`.
@@ -91,4 +101,8 @@ node kit/tools/preview.js dist/msp_fuelcost preview/out wait=3 render
   `apps/redline`, MIT).
 - Light Show and Welcome Show's `qm_lights.js`, `qm_music.js`, `qm_guard.js`, `strobe.js`, `lamps.js`, `presets.js`:
   from Queensland Motorsport's qm-apps and the MGU App Kit (MIT), as in Light Show.
-- Shift Coach's `cluster_render_client.js`: unchanged from robertnisipeanu/idrive-apps (MPL-2.0, [LICENSES/MPL-2.0.txt](LICENSES/MPL-2.0.txt)).
+- Speed Cameras: by sheyar (MIT), from `tensai011/mgu-speedcam`.
+- `sources/m-copilot/`: from `tensai011/M-Copilot` (GPL-3.0, its kit MIT), unchanged.
+- `sources/sideways-mgu/`: from `tensai011/sideways-mgu`, a copy of [Sideways](https://github.com/jaimeen77-cmyk/sideways)
+  (GPL-3.0) made buildable by the Store; its `CREDITS.md` and `LICENSE` say who made what.
+- Shift Coach's and Speed Cameras' `cluster_render_client.js`: unchanged from robertnisipeanu/idrive-apps (MPL-2.0, [LICENSES/MPL-2.0.txt](LICENSES/MPL-2.0.txt)).

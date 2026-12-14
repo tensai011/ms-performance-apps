@@ -1,0 +1,50 @@
+{
+  "id": "sheyar_speedcam",
+  "title": "Speed Cameras",
+  "description": "Warns of speed cameras ahead on the head-up display: the camera's distance and limit, red while you drive faster, and BMW's gong once at 500 m and twice at 200 m. Cameras from OpenStreetMap for Iraq (downloaded in the car, updated weekly) plus your own, added with Add camera here. Runs by itself from the car's start. Needs Cluster renderer (robertnisipeanu/idrive-apps) for the HUD.",
+  "version": "1.0.0",
+  "vendor": "sheyar",
+  "author": "sheyar",
+  "loggingId": "SPC1",
+  "iconGlyph": "speedcam",
+  "mguHmi": ["ID8"],
+  "autostart": true,
+  "internet": true,
+  "requires": { "cluster-render": "0.5.10" },
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.navigation.positioning.Positioning": {
+      "_instances": "Main_Instance",
+      "currentLocation": "rs"
+    },
+    "de.bmw.infotainment.gp.gongplayer.IGPCommand": {
+      "_optional": "BMW's gong at 500 m and 200 m; without it the alert is silent",
+      "_instances": "1",
+      "_methods": ["requestGong"]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Speed Cameras",
+      "buttons": [
+        ["BTN_ADD", "Add camera here"],
+        ["BTN_REMOVE", "Remove my camera here"],
+        ["BTN_UPDATE", "Update camera list"],
+        ["BTN_SETTINGS", "Settings"]
+      ]
+    }
+  ],
+  "settings": [
+    { "key": "hud", "label": "Show on the head-up display", "type": "bool", "default": true, "group": "Alert" },
+    { "key": "beep", "label": "Gong at 500 m and 200 m", "type": "bool", "default": true, "group": "Alert" },
+    { "key": "showM", "label": "Show a camera from", "type": "choice", "default": "800",
+      "options": [["500", "500 m"], ["800", "800 m"], ["1000", "1 km"]], "group": "Alert" },
+    { "key": "myLimit", "label": "Limit for cameras I add", "type": "choice", "default": "0",
+      "options": [["0", "None"], ["60", "60"], ["80", "80"], ["100", "100"], ["120", "120"]], "group": "My cameras" },
+    { "key": "autoUpdate", "label": "Update the list from OpenStreetMap weekly", "type": "bool", "default": true, "group": "Camera list" }
+  ]
+}

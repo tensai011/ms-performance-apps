@@ -1,27 +1,92 @@
 {
   "schema": 1,
-  "apps": {
-    "path": "apps/*",
-    "manifest": "app.json",
-    "icon": "icon.png",
-    "build": {
-      "python": "kit/tools/build.py",
-      "args": [
-        "{id}"
+  "name": "MS Performance apps",
+  "description": "Every MS Performance app for BMW iDrive 8 (and iDrive 7) from one source",
+  "apps": [
+    {
+      "path": "apps/*",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "build": {
+        "python": "kit/tools/build.py",
+        "args": [
+          "{id}"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "kit/runtime",
+          "kit/platform",
+          "kit/localization",
+          "kit/tools/build.py",
+          "kit/tools/pack_data.py",
+          "kit/tools/localize.py",
+          "kit/tools/locale-revisions.json",
+          "kit/tools/oapgen",
+          "oap-sdk"
+        ]
+      }
+    },
+    {
+      "path": "sources/m-copilot/apps/*",
+      "manifest": "app.json",
+      "mguHmi": [
+        "ID7",
+        "ID8"
       ],
-      "sdk": "oap-sdk",
-      "output": "dist/{id}@{version}.tgz",
-      "shared": [
-        "kit/runtime",
-        "kit/platform",
-        "kit/localization",
-        "kit/tools/build.py",
-        "kit/tools/pack_data.py",
-        "kit/tools/localize.py",
-        "kit/tools/locale-revisions.json",
-        "kit/tools/oapgen",
-        "oap-sdk"
+      "needs": [
+        "renderer"
+      ],
+      "build": {
+        "python": "sources/m-copilot/kit/tools/build.py",
+        "args": [
+          "{id}"
+        ],
+        "sdk": "sources/m-copilot/oap-sdk",
+        "output": "sources/m-copilot/dist/{id}@{version}.tgz",
+        "shared": [
+          "sources/m-copilot/kit/runtime",
+          "sources/m-copilot/kit/platform",
+          "sources/m-copilot/kit/localization",
+          "sources/m-copilot/kit/tools/build.py",
+          "sources/m-copilot/kit/tools/pack_data.py",
+          "sources/m-copilot/kit/tools/localize.py",
+          "sources/m-copilot/kit/tools/locale-revisions.json",
+          "sources/m-copilot/kit/tools/make_icon.js",
+          "sources/m-copilot/kit/tools/oapgen",
+          "sources/m-copilot/LICENSE",
+          "sources/m-copilot/LICENSE.MIT",
+          "sources/m-copilot/oap-sdk"
+        ]
+      }
+    },
+    {
+      "path": "sources/sideways-mgu/apps/*",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "build": {
+        "python": "sources/sideways-mgu/kit/tools/build.py",
+        "args": [
+          "{id}"
+        ],
+        "sdk": "sources/sideways-mgu/oap-sdk",
+        "output": "sources/sideways-mgu/dist/{id}@{version}.tgz",
+        "shared": [
+          "sources/sideways-mgu/kit/runtime",
+          "sources/sideways-mgu/kit/platform",
+          "sources/sideways-mgu/kit/localization",
+          "sources/sideways-mgu/kit/tools/build.py",
+          "sources/sideways-mgu/kit/tools/pack_data.py",
+          "sources/sideways-mgu/kit/tools/localize.py",
+          "sources/sideways-mgu/kit/tools/locale-revisions.json",
+          "sources/sideways-mgu/kit/tools/oapgen",
+          "sources/sideways-mgu/oap-sdk"
+        ]
+      },
+      "mguHmi": [
+        "ID7",
+        "ID8"
       ]
     }
-  }
+  ]
 }
