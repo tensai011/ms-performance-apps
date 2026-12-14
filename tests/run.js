@@ -9,5 +9,5 @@ const ui = fs.readFileSync(path.join(root, 'shared', 'msp_ui.js'), 'utf8');
     if (fs.readFileSync(path.join(root, 'apps', a, 'msp_ui.js'), 'utf8') !== ui) throw new Error(a + '/msp_ui.js differs from shared/msp_ui.js');
 });
 console.log('msp_ui.js copies: ok');
-['tests/fuelcost.js', 'tests/stealth_flm2.js', 'tests/sideways_gate.js']
+['tests/fuelcost.js', 'apps/msp_fuelcost/kombi.js', 'tests/stealth_flm2.js', 'tests/sideways_gate.js']
     .forEach((f) => execFileSync(process.execPath, [path.join(root, f)], { stdio: 'inherit', timeout: 30000 }));

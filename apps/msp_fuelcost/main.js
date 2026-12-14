@@ -18,6 +18,7 @@ const Car = require('./kit/car');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const FuelWatch = require('./fuel');
 const { Trips, per100 } = require('./trips');
+const { Kombi } = require('./kombi');
 const U = require('./msp_ui');
 
 const W = 1600, TICK_MS = 500, SAVE_MS = 15000, STEP = 25;
@@ -35,6 +36,7 @@ function background(bg) {
 
     const car = new Car(bg, ['rpm', 'speed']);
     let link = null;
+    const kombi = new Kombi(bg, log);
     const fuel = new FuelWatch(bg, () => link || (link = new ReadOnlyDiag(bg.signals, log)), { diesel: () => settings.get('diesel') === true });
     let stopAll = false, lastSave = 0;
     if (bg.onPanic) bg.onPanic((on) => { stopAll = !!on; if (on) fuel.stop(); });
@@ -49,11 +51,15 @@ function background(bg) {
         const running = typeof d.rpm === 'number' && d.rpm > 400;
         if (running && !stopAll && !d.demo) fuel.start(); else fuel.stop();
         // shortcut: the PC preview has no engine unit, so demo data burns a made-up 3 l/h + speed / 12
-        const lph = d.demo ? (running ? 3 + (d.speed || 0) / 12 : 0) : fuel.value().lph;
-        const r = tc.feed(now, { speed: d.speed, lph: lph !== null ? lph : (running ? null : 0), src: d.demo ? 'demo' : 'engine unit', running: running ? 'running' : 'off' });
+        let lph = d.demo ? (running ? 3 + (d.speed || 0) / 12 : 0) : fuel.value().lph, src = d.demo ? 'demo' : 'engine unit';
+        // the engine unit gives nothing: the car's own trip computer average at this speed
+        if (lph === null && running && !d.demo) { lph = kombi.lph(d.speed); src = 'car average'; }
+        s.src = lph === null ? null : src;
+        const r = tc.feed(now, { speed: d.speed, lph: lph !== null ? lph : (running ? null : 0), src, running: running ? 'running' : 'off', tank: kombi.tank });
         if (r.ended || now - lastSave > SAVE_MS) save();
     }, TICK_MS);
-    return { tc, car, fuel, price, settings, stopAll: () => stopAll };
+    const s = { tc, car, fuel, kombi, price, settings, src: null, stopAll: () => stopAll };
+    return s;
 }
 
 mgu.run({
@@ -94,7 +100,9 @@ mgu.run({
             U.button(cv, lx + 450, bot - 86, 56, 50, '+', () => bump(STEP), 'p.plus', { size: 26 });
             const f = s.fuel.value().lph, d = s.car.data();
             const st = s.stopAll() ? ['Stop all is on: not counting', U.C.ORANGE] : d.demo ? ['Demo data (no car)', U.C.DIM]
-                : f !== null ? ['Fuel rate from the engine unit', U.C.GREEN] : s.fuel.fails >= 3 ? ['The engine unit gives no fuel rate', U.C.ORANGE]
+                : f !== null ? ['Fuel rate from the engine unit', U.C.GREEN]
+                    : s.src === 'car average' ? ['Litres from the car\'s average ' + s.kombi.avg.toFixed(1) + ' L/100', U.C.GOLD]
+                        : s.fuel.fails >= 3 ? ['No fuel figure from the car yet', U.C.ORANGE]
                     : typeof d.rpm === 'number' && d.rpm > 400 ? ['Reading the fuel rate...', U.C.GOLD] : ['Waiting for the engine', U.C.DIM];
             U.status(cv, lx + 540, bot - 54, st[0], st[1]);
 
@@ -106,7 +114,16 @@ mgu.run({
                 U.label(cv, x + 16, top + 54, k);
                 U.big(cv, x + 16, top + 96, tot.cost === null ? '--' : U.thousands(tot.cost), 'IQD', 30);
             });
-            drawList(cv, rx + 24, top + 150, rw - 48, 4);
+            // the tank, from the cluster: litres left, the range, and what a full tank of that costs
+            const k = s.kombi, tx = rx + 24, ty = top + 126;
+            cv.fillRect(tx, ty, rw - 48, 70, U.C.TILE);
+            U.label(cv, tx + 16, ty + 28, 'Fuel left');
+            cv.text(k.tank === null ? '--' : k.tank + ' L', tx + 16, ty + 60, 26, U.C.CREAM, { font: 'bold', literal: true });
+            U.label(cv, tx + 200, ty + 28, 'Range');
+            cv.text(k.range === null ? '--' : U.thousands(k.range) + ' km', tx + 200, ty + 60, 26, U.C.CREAM, { font: 'bold', literal: true });
+            U.label(cv, tx + 400, ty + 28, 'Worth');
+            cv.text(k.tank === null ? '--' : U.thousands(k.tank * s.price()) + ' IQD', tx + 400, ty + 60, 26, U.C.CREAM, { font: 'bold', literal: true });
+            drawList(cv, rx + 24, top + 214, rw - 48, 3);
         }
 
         function drawList(cv, x, y, w, n) {

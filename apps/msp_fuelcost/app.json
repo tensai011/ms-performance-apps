@@ -2,17 +2,24 @@
   "id": "msp_fuelcost",
   "title": "Fuel Cost",
   "description": "MS Performance Fuel Cost. What each drive costs in Iraqi dinar at your own fuel price: the trip's cost, kilometres, litres, IQD per km and L/100 km, the totals for today, this week and this month, and your last trips. Counts by itself from the car's start; the fuel comes from the engine unit (read only). Trip computer from cauliflowermossgrape's MGU App Kit apps (MIT).",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "vendor": "MS Performance",
   "author": "MS Performance (trip computer and fuel reading from cauliflowermossgrape/idrive7-apps, MIT)",
   "loggingId": "MSF1",
-  "mguHmi": ["ID8", "ID7"],
+  "mguHmi": [
+    "ID8",
+    "ID7"
+  ],
   "autostart": true,
   "signals": {
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_instances": "SystemFunctionsInternalTasuInst1",
-      "_methods": ["sendTasuRequest"],
-      "_broadcasts": ["sendTasuResponse"]
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "_optional": "the car locked and left: the diagnostic link sends nothing, so it can sleep (kit/runtime/condition.js)",
@@ -24,6 +31,11 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "fuel left, range and the car's average consumption (used when the engine unit gives no fuel rate)",
+      "statusRangeTankStatus": "rs",
+      "statusBordcomputerAverage": "rs"
     }
   },
   "screens": [
@@ -32,8 +44,14 @@
       "kind": "canvas",
       "title": "Fuel Cost",
       "buttons": [
-        ["BTN_PAGE", "Next page"],
-        ["BTN_SETTINGS", "Settings"]
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
       ]
     }
   ],
@@ -44,7 +62,16 @@
       "type": "number",
       "unit": "IQD",
       "default": 1250,
-      "steps": [450, 650, 850, 1000, 1250, 1500, 1750, 2000]
+      "steps": [
+        450,
+        650,
+        850,
+        1000,
+        1250,
+        1500,
+        1750,
+        2000
+      ]
     },
     {
       "key": "diesel",
@@ -57,7 +84,20 @@
       "label": "Demo data",
       "type": "choice",
       "default": "auto",
-      "options": [["auto", "Until the car answers"], ["on", "On"], ["off", "Off"]]
+      "options": [
+        [
+          "auto",
+          "Until the car answers"
+        ],
+        [
+          "on",
+          "On"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
     }
   ]
 }
