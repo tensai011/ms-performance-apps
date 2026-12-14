@@ -8,7 +8,7 @@ All MS Performance apps from **one link**. Add this repository once as a source 
 | App | id | Version | What it does |
 |---|---|---|---|
 | Fuel Cost | `msp_fuelcost` | 1.1.1 | What each drive costs in IQD at your own fuel price |
-| Light Show | `sheyar_lightshow` | 1.2.1 | The car's outside lights for meets and videos ([details](docs/LIGHTSHOW.md)) |
+| Light Show | `sheyar_lightshow` | 2.0.0 | The car's outside lights for meets and videos ([details](docs/LIGHTSHOW.md)) |
 | Speed Cameras | `sheyar_speedcam` | 1.1.0 | Speed cameras ahead on the head-up display ([details](docs/SPEEDCAM.md)) |
 | M-Copilot | `m_copilot` | 2.0.0 | From M-Copilot ([details](sources/m-copilot/README.md)) |
 | Spotify | `spotify` | 2.0.0 | From M-Copilot's repository ([details](sources/m-copilot/README.md)) |
@@ -54,12 +54,11 @@ node kit/tools/preview.js dist/msp_fuelcost preview/out wait=3 render
   Store shows every app from this one source.
 
 ## Where the code comes from
-- New, by MS Performance: every app's `main.js`, `app.json`, `icon.png`; `msp_ui.js`.
-- `kit/`: the MGU App Kit by cauliflowermossgrape (MIT), as Queensland Motorsport vendors it ([kit/UPSTREAM.md](kit/UPSTREAM.md)).
+- New, by MS Performance: every app's `main.js`, `app.json`, `icon.png`; `msp_ui.js`; Fuel Cost's `kombi.js`.
+- `kit/`: the MGU App Kit by cauliflowermossgrape (MIT, [kit/UPSTREAM.md](kit/UPSTREAM.md)).
 - Fuel Cost's `trips.js` and `fuel.js`: unchanged from cauliflowermossgrape/idrive7-apps (`apps/live_data`,
   `apps/redline`, MIT).
-- Light Show's `qm_lights.js`, `qm_music.js`, `qm_guard.js`, `strobe.js`, `lamps.js`, `presets.js`:
-  from Queensland Motorsport's qm-apps and the MGU App Kit (MIT), as in Light Show.
+- Light Show (2.0.0 on): all MS Performance's own (`lights.js`, `shows.js`, `main.js`).
 - Speed Cameras: by sheyar (MIT), from `tensai011/mgu-speedcam`.
 - `sources/m-copilot/`: from `tensai011/M-Copilot` (GPL-3.0, its kit MIT), unchanged.
 - `sources/sideways-mgu/`: from `tensai011/sideways-mgu`, a copy of [Sideways](https://github.com/jaimeen77-cmyk/sideways)

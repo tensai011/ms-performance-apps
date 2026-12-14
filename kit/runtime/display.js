@@ -98,17 +98,6 @@ const CTL_RETRIES = 3, CTL_RETRY_MS = 30000;   // connecting again for the contr
 // the HMI's page animation when a screen opens (the picture shows after it)
 const SHOW_DELAY_MS = 350;
 
-/**
- * A slanted button's corners (the target's box x, y, w, h, its top edge moved right by sl), grown by d all round
- * (d keeps the sides parallel: the slanted sides move out along x by d times the slope's length); closed adds the first corner again.
- */
-function slantPts(x, y, w, h, sl, d, closed) {
-    const e = d * Math.sqrt(1 + (sl / h) * (sl / h));
-    const p = [[x + sl - e + d * sl / h, y - d], [x + w + e + d * sl / h, y - d], [x + w - sl + e - d * sl / h, y + h + d], [x - e - d * sl / h, y + h + d]];
-    if (closed) p.push(p[0]);
-    return p;
-}
-
 class Display {
     constructor(ui, log, spec, settings, themeFn) {
         this.ui = ui; this.log = log; this.spec = spec; this.settings = settings; this.theme = themeFn;
@@ -293,7 +282,6 @@ class Display {
     /** The header's tabs: the app's, then Settings. { tabs, sel, badges, settings: index or -1 } */
     _tabList() {
         const base = this.tabInfo || { tabs: [], sel: -1, badges: [] };
-        if (this.noHead()) return { tabs: [], sel: -1, badges: base.badges || [], settings: -1 };
         const tabs = (base.tabs || []).slice();
         const settings = this.own() && this.hasSettings() ? tabs.push('Settings') - 1 : -1;
         const sel = this.sheet && this.sheet.settings ? settings : this.sheet ? -1 : base.sel;
@@ -316,8 +304,7 @@ class Display {
         const tl = this._tabList();
         const tabs = tl.tabs.length > 1 || tl.settings >= 0 ? tl.tabs.map((x, i) => ({ k: 'tab:' + i, tab: i })) : [];
         const scroll = this.pageScroll && this.onScroll ? [{ k: 'scroll', scroll: true }] : [];
-        // (a target marked 'touch' is for the touchscreen only: the controller passes it by)
-        const tgts = (this.pageTargets || []).filter((q) => q.mark !== 'touch').map((q) => ({ k: 'tgt:' + q.key, tgt: q }));
+        const tgts = (this.pageTargets || []).map((q) => ({ k: 'tgt:' + q.key, tgt: q }));
         const top = this.pageScroll && this.pageScroll.y != null ? this.pageScroll.y : -Infinity;
         const over = tgts.filter((p) => p.tgt.y + p.tgt.h <= top);
         return tabs.concat(over, scroll, tgts.filter((p) => over.indexOf(p) < 0), this.buttons().map((b) => ({ k: 'bar:' + b.id, bar: b.id })));
@@ -335,9 +322,7 @@ class Display {
         if (!this.canSheet()) return false;
         if (!this.sheet) this.saved = this.app;          // the app's last frame, back when the sheet closes
         this.sheetHead = false;
-        const head = this.noHead();
         this.sheet = sheet; this.sheetDown = -1;
-        if (head) this._place();                          // the header back for the sheet
         if (!this.sheetTimer) this.sheetTimer = setInterval(() => this._paintSheet(), 33);   // scrolling glides
         this._paintSheet();
         return true;
@@ -346,7 +331,6 @@ class Display {
         if (!this.sheet) return;
         const sh = this.sheet;
         this.sheet = null; this.sheetTargets = null; this.sheetHead = false;
-        if (this.headOff) this._place();
         if (this.sheetTimer) { clearInterval(this.sheetTimer); this.sheetTimer = null; }
         if (this.saved) { this.app = this.saved; this.saved = null; }
         this.lastWords = null;
@@ -911,15 +895,14 @@ class Display {
         const tb = this.own() ? this._tabList() : r.chrome.tabs || { tabs: [], sel: -1, badges: [] };
         // compact header in the HMI strip's own black, only as wide as its name, tabs and badges:
         // right of it the HMI's strip shows through (radio station, phone signal, status icons)
-        const hx = HMI.left - pl.x, noHead = this.noHead();
-        c.tabRects = [];
-        const end = noHead ? hx : G.header(c, Object.assign({}, t, { bg: HMI.headBg }), hx, 0, HMI.status.x - pl.x - hx, FULL.headH,
-            this.headOff ? '' : this.screen.title || this.spec.title, tb.tabs, tb.sel, tb.badges, true, true);
+        const hx = HMI.left - pl.x;
+        const end = G.header(c, Object.assign({}, t, { bg: HMI.headBg }), hx, 0, HMI.status.x - pl.x - hx, FULL.headH,
+            this.screen.title || this.spec.title, tb.tabs, tb.sel, tb.badges, true, true);
         // the HMI's own title is in the strip under the header: a narrower header (a sheet: no tabs) stays
         // as wide as the app's widest, so none of that title shows beside it
         if (!this.sheet) this.headMax = Math.max(this.headMax || 0, end);
         const sx = this.headEnd = Math.min(HMI.status.x - pl.x, Math.ceil(Math.max(end, this.headMax || 0)));
-        if (sx > end && !noHead) { c.fillRect(end, 0, sx - end, FULL.headH - 2, HMI.headBg); c.fillRect(end, FULL.headH - 2, sx - end, 2, G.withAlpha('#ffffff', 0.22)); }
+        if (sx > end) { c.fillRect(end, 0, sx - end, FULL.headH - 2, HMI.headBg); c.fillRect(end, FULL.headH - 2, sx - end, 2, G.withAlpha('#ffffff', 0.22)); }
         // the tab the controller is on (the kit holds it: Display._ccu)
         const ft = this.focusTab != null && (!this.sheet || this.sheetHead) && (c.tabRects || []).find((q) => q.i === this.focusTab);
         if (ft) {
@@ -929,18 +912,12 @@ class Display {
         // the page button (or row) the controller is on, and one just pressed
         const k = pl.scale, onPage = (key) => !this.sheet && key && (this.pageTargets || []).find((q) => 'tgt:' + q.key === key);
         const age = Date.now() - this.pressedT, pt = onPage(this.focusKey), pp = age < PRESS_MS && onPage(this.pressed);
-        if (pp && pp.mark !== 'self' && pp.mark !== 'touch') {
+        if (pp) {
             // lit at once and fading; a ring in the selection colour spreading from it and fading (as the Store's)
             const px = pp.x * k + pl.ox, py = pp.y * k + pl.oy, pw = pp.w * k, ph = pp.h * k, pr = (pp.r != null ? pp.r : pp.h / 2) * k;
             const f = age / PRESS_MS, d = (2 + 14 * f) * k;
-            if (pp.slant) {
-                const sl = pp.slant * k;
-                c.quad(slantPts(px, py, pw, ph, sl, 0), G.withAlpha(t.sel || t.accent, 0.35 * (1 - f)));
-                c.polyline(slantPts(px, py, pw, ph, sl, d, true), (3 * (1 - f) + 1) * k, G.withAlpha(t.sel || t.accent, 0.7 * (1 - f)));
-            } else {
-                c.roundRect(px, py, pw, ph, pr, G.withAlpha(t.sel || t.accent, 0.35 * (1 - f)));
-                c.strokeRoundRect(px - d, py - d, pw + 2 * d, ph + 2 * d, pr + d, (3 * (1 - f) + 1) * k, G.withAlpha(t.sel || t.accent, 0.7 * (1 - f)));
-            }
+            c.roundRect(px, py, pw, ph, pr, G.withAlpha(t.sel || t.accent, 0.35 * (1 - f)));
+            c.strokeRoundRect(px - d, py - d, pw + 2 * d, ph + 2 * d, pr + d, (3 * (1 - f) + 1) * k, G.withAlpha(t.sel || t.accent, 0.7 * (1 - f)));
         }
         // the controller on a page that scrolls: a frame round the page; on a list (cv.scroll = { y, bar }) its
         // scroll bar in the colour of the selection (bar: where the page drew it, so it moves with the list)
@@ -950,30 +927,13 @@ class Display {
         // the controller's mark: a white ring in a halo of the theme's colour (clear on a filled button too), the button lifted a little
         if (pt) {
             const S = t.sel || t.accent, fx = pt.x * k + pl.ox, fy = pt.y * k + pl.oy, fw = pt.w * k, fh = pt.h * k, fr = (pt.r != null ? pt.r : pt.h / 2) * k;
-            // (QM: a clean mark in the theme's colour: a soft fill and one thin outline, no white ring or wide halo)
-            if (pt.mark === 'self' || pt.mark === 'touch') {
-                // the page draws the mark itself (QM's page menu lights the icon): nothing here
-            } else if (pt.mark === 'glow') {
-                // an icon: a smooth halo of the theme's colour (many faint steps: no bands) round a thin bright ring
-                const cx = fx + fw / 2, cy = fy + fh / 2, R = Math.min(fw, fh) / 2 + 2 * k;
-                for (let i = 12; i >= 1; i--) { const g = R + i * 1.6 * k; c.roundRect(cx - g, cy - g, 2 * g, 2 * g, g, G.withAlpha(S, 0.022)); }
-                c.roundRect(cx - R, cy - R, 2 * R, 2 * R, R, G.withAlpha(S, 0.08));
-                c.strokeRoundRect(cx - R - 1, cy - R - 1, 2 * R + 2, 2 * R + 2, R + 1, 2 * k, G.withAlpha(S, 0.85));
-            } else if (pt.slant) {
-                // a slanted button: the mark takes its shape (a soft fill and an outline just outside it)
-                const sl = pt.slant * k;
-                c.quad(slantPts(fx, fy, fw, fh, sl, 0), G.withAlpha(S, 0.12));
-                c.polyline(slantPts(fx, fy, fw, fh, sl, 3, true), 2.5, G.withAlpha(S, 0.9));
-            } else {
-                c.roundRect(fx, fy, fw, fh, fr, G.withAlpha(S, 0.12));
-                c.strokeRoundRect(fx - 2, fy - 2, fw + 4, fh + 4, fr + 2, 2.5, G.withAlpha(S, 0.9));
-            }
+            c.roundRect(fx, fy, fw, fh, fr, G.withAlpha('#ffffff', 0.08));
+            c.strokeRoundRect(fx - 8, fy - 8, fw + 16, fh + 16, fr + 8, 6, G.withAlpha(S, 0.55));
+            c.strokeRoundRect(fx - 4, fy - 4, fw + 8, fh + 8, fr + 4, 2.5, '#ffffff');
         }
         // the strip's bottom edge continues under the see-through part
-        if (!noHead) {
-            c.fillRect(sx, 0, W - sx, FULL.headH, HMI.headBg);
-            c.fillRect(sx, FULL.headH - 2, W - sx, 2, G.withAlpha('#ffffff', 0.22));
-        }
+        c.fillRect(sx, 0, W - sx, FULL.headH, HMI.headBg);
+        c.fillRect(sx, FULL.headH - 2, W - sx, 2, G.withAlpha('#ffffff', 0.22));
         // slim bar: each label over its HMI button
         const by = H - this.barH();
         const btns = this.buttons().map((b) => ({ id: b.id, label: b.label, x: b.x - this.barOff - pl.x, w: b.w }));
@@ -985,7 +945,7 @@ class Display {
         // mark the HMI draws above it when its bar is wider than the screen (eDrive's "Reset drive totals")
         c.clip(sx, 0, W - sx, HMI.status.h).clear(0).noclip();
         if (hx > 0) c.clip(0, 0, hx, HMI.colEnd - pl.y).clear(0).noclip();
-        drawCredit(c, W - 18, noHead ? H - this.barH() - 8 : FULL.headH + 17);
+        drawCredit(c, W - 18, FULL.headH + 17);
         r.xf(1, 0, 0).append(c).xf();
     }
 
@@ -1029,21 +989,7 @@ class Display {
         if (this.place) this._place();
     }
     /** Header height: 0 for "chrome": false (the app draws the whole screen itself, e.g. a game). */
-    headH() { return this.screen && (this.screen.chrome === false || this.noHead()) ? 0 : FULL.headH; }
-    /**
-     * setHeader(false) (the app, at run time): no header row on the full-screen layout, so the page gets that height
-     * too (the app draws its own page menu and opens the settings itself, openSettings()). A sheet (the settings)
-     * still gets the header, with the app's tabs to leave it by.
-     */
-    noHead() { return !!(this.headOff && !this.sheet); }
-    setHeader(on) {
-        if (!this.headOff === !!on) return;
-        this.headOff = !on;
-        if (this.place) this._place();
-        this._repaint();
-    }
-    /** Open (or close) the settings, as the header's Settings tab does. */
-    openSettings() { if (this.hasSettings()) this._click('BTN_SETTINGS'); }
+    headH() { return this.screen && this.screen.chrome === false ? 0 : FULL.headH; }
 
     /**
      * The HMI's bar buttons in screen pixels, unscrolled: [{ id, label, x, w }]. Where the kit runs
