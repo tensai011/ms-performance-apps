@@ -36,7 +36,9 @@ mgu.run({
         ['SIGTERM', 'SIGINT', 'SIGHUP'].forEach((s) => process.on(s, () => { flush(); process.exit(0); }));
         if (ctx.app && ctx.app.on) ctx.app.on('shutdown', flush);
 
-        // nothing may take the app down: an error nobody caught is logged and the app goes on
+        // nothing may take the app down: an error nobody caught is logged and the app goes on (the kit's own
+        // handler would end the process at the first one: that was the app closing by itself while driving)
+        process.removeAllListeners('uncaughtException');
         process.on('uncaughtException', (e) => { try { log.warn('uncaught: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 3).join(' | ') : e)); } catch (x) { /* logging itself failed */ } });
         process.on('unhandledRejection', (e) => { try { log.warn('unhandled rejection: ' + (e && e.message || e)); } catch (x) { /* ditto */ } });
         const cfg = (ctx.spec && ctx.spec.config) || {};
@@ -55,7 +57,7 @@ mgu.run({
             },
         });
         // demo until the user picks live in the menu; the first start opens in live when the car moves
-        const live = new Live(ctx, log, core.PRESETS[app.settings.preset] || core.PRESETS.coupe, (s) => app.input(s), (f) => app.gps(f));
+        const live = new Live(ctx, log, core.PRESETS[app.settings.preset] || core.PRESETS.coupe, (s) => { try { app.input(s); } catch (e) { log.warn('input: ' + e); } }, (f) => { try { app.gps(f); } catch (e) { log.warn('gps: ' + e); } });
         // this car's identity for the leaderboard (VIN + engine-controller serial, read-only diagnostics):
         // asked a while after the start, then now and then until the car answers; kept once found
         {
@@ -72,23 +74,35 @@ mgu.run({
         // the car's own type: body style, steering side and drive, unless the user chose them
         live.onVehicle = (t) => { log.info('vehicle type: ' + JSON.stringify(t)); app.vehicle(t); };
 
-        const draw = (dt) => app.frame(R, dt, rc.W, rc.H);
+        // one bad frame or tap is logged (once a minute at most) and skipped, never the end of the app
+        let errAt = 0;
+        const guard = (what, f) => { try { f(); return true; } catch (e) { if (Date.now() - errAt > 60000) { errAt = Date.now(); log.warn(what + ': ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 3).join(' | ') : e)); } return false; } };
+        const draw = (dt) => guard('frame', () => app.frame(R, dt, rc.W, rc.H));
         const rc = new RenderConn('sideways', log, core);
         const R = new core.rec.Rec(1 << 17);
         let last = process.hrtime(), shown = false, n = 0, spent = 0;
+        // 30 frames a second at most: half the work of the display's 60, smooth enough for the gauges and the car
+        const FRAME_MS = 33;
+        let later = null;
         rc.on('tick', () => {
+            if (!shown || later) return;
+            const t = process.hrtime(), ms = (t[0] - last[0]) * 1e3 + (t[1] - last[1]) / 1e6;
+            if (ms < FRAME_MS) { later = setTimeout(() => { later = null; send(); }, FRAME_MS - ms); return; }
+            send();
+        });
+        function send() {
             if (!shown) return;
-            const t = process.hrtime(), dt = (t[0] - last[0]) + (t[1] - last[1]) / 1e9; last = t;
+            const t = process.hrtime(), dt = Math.min(0.1, (t[0] - last[0]) + (t[1] - last[1]) / 1e9); last = t;
             const a = process.hrtime();
-            draw(dt);
+            if (!draw(dt)) { later = setTimeout(() => { later = null; send(); }, 100); return; }
             try { rc.frame(R); } catch (e) { log.warn('renderer: ' + e); }
             const d = process.hrtime(a); spent += d[0] * 1e3 + d[1] / 1e6;
             if (++n % 600 === 0) { log.info('frame ' + (spent / 600).toFixed(2) + ' ms JS, ' + R.n + ' words, renderer ' + rc.stats.frames + ' fps ' + (rc.stats.avgUs / 1000).toFixed(2) + ' ms'); spent = 0; }
-        });
+        }
         // kick the first frame after showing (the renderer ticks once it has one)
         const kick = () => { if (shown && rc.ready) { last = process.hrtime(); draw(1 / 60); try { rc.frame(R); } catch (e) { log.warn('renderer: ' + e); } } };
         rc.on('ready', kick);
-        rc.on('touch', (phase, x, y) => app.touch(phase, x, y));
+        rc.on('touch', (phase, x, y) => guard('touch', () => app.touch(phase, x, y)));
         rc.on('closed', () => { log.info('HMI touched outside: hidden'); });
         ctx.ui.onVisible((name, on) => {
             if (name !== 'MAIN') return;
