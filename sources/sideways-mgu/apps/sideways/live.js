@@ -105,6 +105,13 @@ function vehicleTypeOf(v) {
     return { body, rhd, drive };
 }
 
+/** the driving mode is Sport (or Sport+): its number or its name (Queensland Motorsport's values, MIT; as Sport Button) */
+function isSport(m) {
+    const n = Number(m);
+    if (String(m).trim() !== '' && !isNaN(n)) return (n >= 1 && n <= 3) || n === 15 || n === 16 || n === 23 || n === 28;
+    return /SPORT|BOOST|TRACK/i.test(String(m));
+}
+
 class Vote {
     constructor(need) { this.need = need; this.p = 0; this.n = 0; this.sign = 0; }
     add(s) { if (s > 0) this.p++; else if (s < 0) this.n++; const t = this.p + this.n; if (t >= this.need) { const r = this.p / t; if (r > 0.85) this.sign = 1; else if (r < 0.15) this.sign = -1; } }
@@ -154,6 +161,13 @@ class Live {
                 statusCarSpeed2: (v) => { this.rawLog('speed', v); let r = asNum(v && v.speedVehicleCentreOfGravity); if (r === null) r = numberIn(v, /speed|geschw/i); if (r !== null && r !== 65535 && r >= 0) { const kmh = r * 0.015625; if (kmh >= 0 && kmh < 400) this.put('speed', kmh / 3.6); } },
             }],
         ];
+        // drift mode: the driving mode (Sport) and the stability control's state, read only
+        W.push(['de.bmw.infotainment.drivingexcitement.FES', {
+            statusFESVehicleDynamicSwitchHMI: (v) => { this.rawLog('mode', v); const m = v && v.actualValueModeDrivingExperience; if (m !== undefined && m !== null) { this.mode = m; this.sport = isSport(m); } },
+        }]);
+        W.push(['de.bmw.chassis.VehicleStabilizationManagement', {
+            StabilizationManagement: (v) => { this.rawLog('dsc', v); this.dscState(v); },
+        }]);
         W.forEach(([iface, h]) => sig.watch(iface, '1', h, log)
             .then((s) => log.info('signals ' + iface.split('.').pop() + ': ' + (s.error ? 'error ' + s.error : 'subscribed')))
             .catch((e) => log.warn('signals ' + iface + ': ' + e)));
@@ -163,6 +177,21 @@ class Live {
             .then((s) => log.info('gnss pearl chain: ' + (s.error ? 'error ' + s.error : 'polled'))).catch(() => {});
         sig.watch('de.bmw.infotainment.navigation.positioning.Positioning', 'Main_Instance', { currentLocation: gnss('location') }, log, { pollMs: 250 })
             .then((s) => log.info('gnss location: ' + (s.error ? 'error ' + s.error : 'polled'))).catch(() => {});
+    }
+    /**
+     * Traction off from the stability control's qualifiers (ASC: traction control, FDR: DSC). BMW's values for them
+     * are not published, and the car starts every drive with DSC on: the first values after the start are "on", and
+     * any other value means the driver pressed the DSC button (DTC or DSC off).
+     * shortcut: learned per start, not from known values; upgrade once the log shows the values for on, DTC and off.
+     */
+    dscState(v) {
+        const asc = v && v.qualifierFunctionASC, fdr = v && v.qualifierFunctionFDR;
+        if (asc === undefined && fdr === undefined) return;
+        const key = String(asc) + '/' + String(fdr);
+        if (this.dscOn === undefined) { this.dscOn = key; this.log.info('dsc: on at the start reads ' + key); }
+        const off = key !== this.dscOn;
+        if (off !== this.tractionOff) this.log.info('dsc: ' + key + (off ? ' (traction off)' : ' (on)'));
+        this.tractionOff = off;
     }
     /** sign and scale learning */
     learn(k) {
@@ -199,7 +228,8 @@ class Live {
         if (this.wheelK && v.wheelsRaw && this.fresh('wheelsRaw', 300)) wheel = v.wheelsRaw.map((x) => x * this.wheelK / R);
         else { const w = v.speed / R; wheel = [w, w, w, w]; }
         const hr = process.hrtime();
-        this.onSample({ t: hr[0] + hr[1] / 1e9, ax: v.ax * gs, ay: v.ay * ls, yawRate: v.yaw * ys * D2R, steerWheel: v.steer, wheel, speed: v.speed, brake: 0, ready: this.ready });
+        this.onSample({ t: hr[0] + hr[1] / 1e9, ax: v.ax * gs, ay: v.ay * ls, yawRate: v.yaw * ys * D2R, steerWheel: v.steer, wheel, speed: v.speed, brake: 0, ready: this.ready,
+            sport: this.sport === undefined ? null : this.sport, tractionOff: this.tractionOff === undefined ? null : this.tractionOff });
     }
     gnss(pts) {
         if (pts.length < 1) return;
@@ -219,4 +249,4 @@ class Live {
     }
 }
 
-module.exports = { Live, numberIn, wheelsIn, positionsIn, vehicleTypeOf };
+module.exports = { isSport, Live, numberIn, wheelsIn, positionsIn, vehicleTypeOf };

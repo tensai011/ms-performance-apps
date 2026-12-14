@@ -2,7 +2,7 @@
   "id": "sideways",
   "title": "Sideways",
   "description": "Drift analyser: drift angle, counter-steer, tyre slip and chained drift scoring over a 3D view of your car",
-  "version": "0.6.8",
+  "version": "0.7.0",
   "vendor": "sideways",
   "loggingId": "OAD7",
   "iconGlyph": "SW",
@@ -38,6 +38,14 @@
     "de.bmw.infotainment.navigation.positioning.Positioning": {
       "_instances": "Main_Instance",
       "currentLocation": "r"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "drift mode: Sport on",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.chassis.VehicleStabilizationManagement": {
+      "_optional": "drift mode: traction off (DTC / DSC off)",
+      "StabilizationManagement": "s"
     }
   },
   "screens": [

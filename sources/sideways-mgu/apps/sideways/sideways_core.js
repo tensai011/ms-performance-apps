@@ -3268,6 +3268,7 @@ const TM = req("ui/theme.js");
 const DEFAULTS = {
     mode: 'live', preset: 'coupe', autoBody: true, demoUnlocked: false,
     drive: 'rwd', rhd: false, gps: 'auto', units: 'kmh', steerRatio: 15.0, quality: 'auto', lbUrl: '',
+    driftGate: true,      // live: drift only counts in Sport with traction off (DTC or DSC off); daily driving stays grip
     theme: null,          // 'id7' | 'id8'; null until the first start, then the car's own generation (host.idrive)
 };
 // replay cameras: chase, top, and top from higher up; each holds its angle and distance (no cuts, no zoom)
@@ -3397,6 +3398,15 @@ function createApp(host) {
     // (the name is asked for the first time the leaderboard is opened, after a connection check)
 
     /* ---------- live: one step per sample, with the sample's own time ---------- */
+    /** live: may the car drift now? Sport on and traction off (DTC / DSC off); a signal this car lacks is not asked for */
+    function driftOn(s) {
+        if (S.driftGate === false) return true;
+        return !!s && s.sport !== false && s.tractionOff !== false;
+    }
+    function gateText(s) {
+        if (!s || driftOn(s)) return null;
+        return s.sport === false ? 'SPORT + TRACTION OFF TO DRIFT' : 'TRACTION OFF TO DRIFT (DTC / DSC OFF)';
+    }
     function liveStep(s, dt) {
         s = s || { ax: 0, ay: 0, yawRate: 0, steerWheel: 0, wheel: [0, 0, 0, 0], brake: 0 };
         const steer = (s.steerWheel || 0) / S.steerRatio * Math.PI / 180;     // steering-wheel deg -> road-wheel rad
@@ -3406,12 +3416,17 @@ function createApp(host) {
         if (s.ready && !wasReady) est = new DriftEstimator(spec, { awd: S.drive === 'awd' });
         wasReady = !!s.ready;
         est.update({ ax: s.ax, ay: s.ay, yawRate: s.yawRate, steer, wheel: s.wheel }, dt, fix);
+        // standing still (the car's own speed): nothing moves but the steering (the filter still learns its biases)
+        if (typeof s.speed === 'number' && s.speed < 0.3)
+            return { x: pose.x, y: pose.y, yaw: pose.yaw, vx: 0, vy: 0, speed: 0, yawRate: 0, ax: 0, ay: 0, steer, brake: s.brake || 0, wheelSpeed: [0, 0, 0, 0], dt, vxw: 0, vyw: 0 };
         const r = s.yawRate - est.x[4];
+        // not in drift mode: the car is taken as gripping, so it follows the road (no made-up slide in daily driving)
+        const vy = driftOn(s) ? est.vy : 0, vx = driftOn(s) ? est.vx : Math.max(0, typeof s.speed === 'number' ? s.speed : est.vx);
         pose.yaw += r * dt;
         const cy = Math.cos(pose.yaw), sy = Math.sin(pose.yaw);
-        const vxw = cy * est.vx - sy * est.vy, vyw = sy * est.vx + cy * est.vy;
+        const vxw = cy * vx - sy * vy, vyw = sy * vx + cy * vy;
         pose.x += vxw * dt; pose.y += vyw * dt;
-        return { x: pose.x, y: pose.y, yaw: pose.yaw, vx: est.vx, vy: est.vy, speed: Math.hypot(est.vx, est.vy), yawRate: r, ax: s.ax, ay: s.ay - est.x[2],
+        return { x: pose.x, y: pose.y, yaw: pose.yaw, vx, vy, speed: Math.hypot(vx, vy), yawRate: r, ax: s.ax, ay: s.ay - est.x[2],
             steer, brake: s.brake || 0, wheelSpeed: s.wheel, dt, vxw, vyw };
     }
     /* ---------- one simulation step ---------- */
@@ -3424,7 +3439,7 @@ function createApp(host) {
             pose.x = st.x; pose.y = st.y; pose.yaw = st.yaw;
         } else st = liveStep(live, dt);
         metrics.update(st, dt);
-        if (S.mode === 'demo' || (live && live.ready)) score.update(metrics, dt);
+        if (S.mode === 'demo' || (live && live.ready && driftOn(live))) score.update(metrics, dt);
         if (score.active) { if (chainStartT === null) { chainStartT = rec2.t; chainKmh = 0; } chainKmh = Math.max(chainKmh, metrics.kmh); }
         // new score events go into the replay; a banked chain becomes a clip and a leaderboard run
         for (const e of score.events) {
@@ -3515,6 +3530,7 @@ function createApp(host) {
             default: return 'Server error';
         }
     }
+    const onOff = (v) => v === true ? 'yes' : v === false ? 'no' : '?';
     function menuRows() {
         const rebuild = () => build(true);
         const bodies = ['auto'].concat(BODIES.indexOf(S.preset) >= 0 || S.autoBody ? BODIES : BODIES.concat([S.preset])), bodyNow = S.autoBody ? 'auto' : S.preset;
@@ -3527,6 +3543,8 @@ function createApp(host) {
             { section: 'DRIVING' },
             demoOk() ? { kind: 'seg', label: 'Data', value: S.mode, options: [{ id: 'demo', label: 'Demo drive' }, { id: 'live', label: 'Live car' }], set: (v) => { if (v !== S.mode) { S.mode = v; build(false); } } }
                 : { kind: 'info', label: 'Data', value: 'Live car' },
+            { kind: 'seg', label: 'Drift scoring', value: S.driftGate === false ? 'always' : 'gate', note: live ? 'Sport ' + onOff(live.sport) + ', traction off ' + onOff(live.tractionOff) : '',
+                options: [{ id: 'gate', label: 'Sport + traction off' }, { id: 'always', label: 'Always' }], set: (v) => { S.driftGate = v !== 'always'; } },
             { kind: 'seg', label: 'GPS fusion', value: S.gps === 'off' ? 'off' : 'auto', options: [{ id: 'auto', label: 'Auto' }, { id: 'off', label: 'Off' }], set: (v) => { S.gps = v; } },
             { kind: 'seg', label: 'Units', value: S.units === 'mph' ? 'mph' : 'kmh', options: [{ id: 'kmh', label: 'km/h' }, { id: 'mph', label: 'mph' }], set: (v) => { S.units = v; } },
             { kind: 'button', label: 'Session', value: 'Best ' + Math.round(records.best).toLocaleString('en') + '  /  ' + Math.round(records.maxAngle) + '°', action: 'Reset', danger: true,
@@ -3669,7 +3687,7 @@ function createApp(host) {
         return rec;
     }
     function model(view) {
-        const status = S.mode === 'demo' || player2 ? null : !live || clock - liveFresh > 3 ? 'NO CAR DATA YET' : null;
+        const status = S.mode === 'demo' || player2 ? null : !live || clock - liveFresh > 3 ? 'NO CAR DATA YET' : gateText(live);
         return {
             m: metrics, score, mode: S.mode === 'demo' ? 'DEMO' : 'LIVE', units: S.units, sigma: est.sigma || 0, status, gps: clock - gpsSeen < 2,
             menuRows: hud && hud.screen === 'menu' ? menuRows() : null, player, lb: lb.view, lbUrl: lb.url,
