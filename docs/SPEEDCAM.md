@@ -11,7 +11,7 @@ A standalone MGU app that warns of speed cameras ahead **on the head-up display*
 
 | App | id | Version |
 |---|---|---|
-| Speed Cameras | `sheyar_speedcam` | 1.0.0 |
+| Speed Cameras | `sheyar_speedcam` | 1.1.0 |
 
 - **On the HUD:** when a camera is ahead (800 m by default), a camera symbol, the distance counting down, and the
   camera's speed limit as a road sign. The distance and sign turn **red** while you drive faster than the limit.

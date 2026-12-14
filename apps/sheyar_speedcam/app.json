@@ -2,7 +2,7 @@
   "id": "sheyar_speedcam",
   "title": "Speed Cameras",
   "description": "Warns of speed cameras ahead on the head-up display: the camera's distance and limit, red while you drive faster, and BMW's gong once at 500 m and twice at 200 m. Cameras from OpenStreetMap for Iraq (downloaded in the car, updated weekly) plus your own, added with Add camera here. Runs by itself from the car's start. Needs Cluster renderer (robertnisipeanu/idrive-apps) for the HUD.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "vendor": "sheyar",
   "author": "sheyar",
   "loggingId": "SPC1",
@@ -34,6 +34,7 @@
         ["BTN_ADD", "Add camera here"],
         ["BTN_REMOVE", "Remove my camera here"],
         ["BTN_UPDATE", "Update camera list"],
+        ["BTN_HUDTEST", "Test the HUD"],
         ["BTN_SETTINGS", "Settings"]
       ]
     }

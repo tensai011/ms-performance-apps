@@ -10,7 +10,6 @@
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
-const { Canvas } = require('./kit/canvas');
 const { Tracker } = require('./cams');
 const { List } = require('./list');
 const { Hud, draw, CW, CH } = require('./hud');
@@ -28,7 +27,7 @@ async function background(bg) {
     const hud = new Hud(log);
     const num = (k) => Number(settings.get(k)) || null;
     const showM = () => num('showM') || 800;
-    const s = { speed, gps, list, hud, alert: null, note: '', updating: false, stopAll: false, showM, num };
+    const s = { speed, gps, list, hud, alert: null, testAt: -Infinity, note: '', updating: false, stopAll: false, showM, num };
     let tracker = new Tracker({ showM: showM() }), gong = null, handle = 80;
 
     if (settings.get('hud')) hud.start();
@@ -62,8 +61,11 @@ async function background(bg) {
     setInterval(() => {
         const a = s.stopAll ? null : tracker.update(list.all(), gps.fix(), speed.speed());
         if (a && a.beep) beep(a.beep);
-        s.alert = a;
-        hud.show(settings.get('hud') ? a : null, showM());
+        // Test the HUD: a made-up camera 600 m ahead coming closer for 6 s, so the HUD can be checked parked
+        const t = (Date.now() - s.testAt) / 6000;
+        const shown = !a && t >= 0 && t < 1 ? { cam: null, dist: Math.round(600 * (1 - t)), limit: 80, over: false, beep: 0, test: true } : a;
+        s.alert = shown;
+        hud.show(settings.get('hud') ? shown : null, showM());
     }, TICK_MS);
     return s;
 }
@@ -86,6 +88,7 @@ mgu.run({
             if (!p) return say('No GPS position yet');
             return say(s.list.removeNear(p) ? 'Your camera here was removed' : 'None of your cameras within 100 m');
         });
+        ui.onClick('BTN_HUDTEST', () => { if (settings.get('hud') && !s.hud.cr) s.hud.start(); s.testAt = Date.now(); return say(settings.get('hud') ? 'HUD test: a made-up camera for 6 s' : 'The HUD is off in Settings'); });
         ui.onClick('BTN_UPDATE', () => { s.update('button'); return render(); });
 
         async function render() {
@@ -95,9 +98,8 @@ mgu.run({
             G.panel(cv, t, 40, top, 760, 400, 'Camera ahead');
             if (s.alert) {
                 // the HUD's card, on black as the HUD shows it
-                const back = new Canvas(CW, CH).clear('#000000');
-                back.blit(draw(s.alert, s.showM()), 0, 0);
-                cv.drawImage(back.d, CW, CH, 90, top + 100, CW * 2, CH * 2);
+                cv.fillRect(90, top + 100, CW * 2, CH * 2, '#000000');
+                draw(s.alert, s.showM(), cv, 90, top + 100, 2);
             } else cv.text(s.stopAll ? 'Stop all is on' : 'No camera ahead', 420, top + 220, 40, t.dim, { align: 'center', font: 'bold' });
 
             G.panel(cv, t, 840, top, 720, 400, 'Status');

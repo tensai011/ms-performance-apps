@@ -15,29 +15,37 @@ const { ClusterRender } = require('./cluster_render_client');
 const CW = 330, CH = 104;
 const WHITE = '#ffffff', AMBER = '#ffb000', RED = '#ff2a1a', DIM = '#8a8a8a';
 
-/** The card for an alert, as an RGBA canvas CW x CH. */
-function draw(a, showM) {
-    const cv = new Canvas(CW, CH).clear([0, 0, 0, 0]);
+/**
+ * The card for an alert: into a new RGBA canvas CW x CH (the HUD), or into cv at (ox, oy) scaled k (the screen,
+ * whose canvas on the car is a recorder with no image drawing).
+ */
+function draw(a, showM, into, ox, oy, k) {
+    const cv = into || new Canvas(CW, CH).clear([0, 0, 0, 0]);
+    ox = ox || 0; oy = oy || 0; k = k || 1;
+    const X = (x) => ox + x * k, Y = (y) => oy + y * k;
+    const rr = (x, y, w, h, r, c) => cv.roundRect(X(x), Y(y), w * k, h * k, r * k, c);
+    const ci = (x, y, r, c) => cv.circle(X(x), Y(y), r * k, c);
+    const tx = (str, x, y, z, c, o) => cv.text(str, X(x), Y(y), z * k, c, Object.assign({ font: 'bold', literal: true }, o)) / k;
     const col = a.over ? RED : WHITE;
     // camera: body, lens, the little flash on top
-    cv.roundRect(6, 26, 64, 42, 7, AMBER);
-    cv.circle(38, 47, 14, [0, 0, 0, 255]);
-    cv.circle(38, 47, 9, AMBER);
-    cv.roundRect(16, 18, 18, 10, 3, AMBER);
+    rr(6, 26, 64, 42, 7, AMBER);
+    ci(38, 47, 14, [0, 0, 0, 255]);
+    ci(38, 47, 9, AMBER);
+    rr(16, 18, 18, 10, 3, AMBER);
     // distance, rounded to 10 m
     const m = Math.max(0, Math.round(a.dist / 10) * 10);
-    const w = cv.text(String(m), 88, 66, 52, col, { font: 'bold', literal: true });
-    cv.text('m', 94 + w, 66, 26, col, { font: 'bold', literal: true });
+    const w = tx(String(m), 88, 66, 52, col);
+    tx('m', 94 + w, 66, 26, col);
     // the camera's limit, as a road sign: red ring, the number inside (filled red while over it)
     if (a.limit) {
-        cv.circle(282, 46, 40, RED);
-        cv.circle(282, 46, 31, a.over ? RED : [0, 0, 0, 255]);
-        cv.text(String(a.limit), 282, 59, a.limit >= 100 ? 30 : 36, WHITE, { font: 'bold', align: 'center', literal: true });
+        ci(282, 46, 40, RED);
+        ci(282, 46, 31, a.over ? RED : [0, 0, 0, 255]);
+        tx(String(a.limit), 282, 59, a.limit >= 100 ? 30 : 36, WHITE, { align: 'center' });
     }
     // how close: a bar that fills as the camera nears
     const f = Math.max(0, Math.min(1, 1 - a.dist / showM));
-    cv.fillRect(6, 94, 228, 4, DIM);
-    cv.fillRect(6, 94, 228 * f, 4, a.over ? RED : AMBER);
+    cv.fillRect(X(6), Y(94), 228 * k, 4 * k, DIM);
+    cv.fillRect(X(6), Y(94), 228 * f * k, 4 * k, a.over ? RED : AMBER);
     return cv;
 }
 

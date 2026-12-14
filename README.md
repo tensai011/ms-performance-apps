@@ -8,13 +8,13 @@ All MS Performance apps from **one link**. Add this repository once as a source 
 | App | id | Version | What it does |
 |---|---|---|---|
 | Fuel Cost | `msp_fuelcost` | 1.0.0 | What each drive costs in IQD at your own fuel price |
-| Shift Coach | `msp_shiftcoach` | 1.0.0 | Shift point and launch revs as lights on the head-up display |
-| Welcome Show | `msp_welcome` | 1.0.0 | A light show and your own sound when you get in |
+| Shift Coach | `msp_shiftcoach` | 1.2.0 | Shift point and launch revs as lights on the head-up display |
+| Welcome Show | `msp_welcome` | 1.2.0 | A light show and your own sound when you get in |
 | Light Show | `sheyar_lightshow` | 1.1.0 | The car's outside lights for meets and videos ([details](docs/LIGHTSHOW.md)) |
-| Speed Cameras | `sheyar_speedcam` | 1.0.0 | Speed cameras ahead on the head-up display ([details](docs/SPEEDCAM.md)) |
+| Speed Cameras | `sheyar_speedcam` | 1.1.0 | Speed cameras ahead on the head-up display ([details](docs/SPEEDCAM.md)) |
 | M-Copilot | `m_copilot` | 2.0.0 | From M-Copilot ([details](sources/m-copilot/README.md)) |
 | Spotify | `spotify` | 2.0.0 | From M-Copilot's repository ([details](sources/m-copilot/README.md)) |
-| Sideways | `sideways` | 0.6.6 | Drift analyser, a fixed copy of jaimeen77-cmyk's Sideways (GPL-3.0, [details](sources/sideways-mgu/README.md)) |
+| Sideways | `sideways` | 0.6.7 | Drift analyser, a fixed copy of jaimeen77-cmyk's Sideways (GPL-3.0, [details](sources/sideways-mgu/README.md)) |
 
 ## Install (car)
 1. The car needs root access and MGU Store installed.

@@ -72,6 +72,10 @@ mgu.run({
         // the car's own type: body style, steering side and drive, unless the user chose them
         live.onVehicle = (t) => { log.info('vehicle type: ' + JSON.stringify(t)); app.vehicle(t); };
 
+        // shortcut: BMW's own bottom bar (climate, shortcuts) lies over the lowest part of the app's area on
+        // iDrive 8 style screens and takes taps there; the app draws above it. 0 if a car shows no bar.
+        const BAR = 116;
+        const draw = (dt) => { app.frame(R, dt, rc.W, rc.H - BAR); if (BAR) R.rect(0, rc.H - BAR, rc.W, BAR, 0x000000ff); };
         const rc = new RenderConn('sideways', log, core);
         const R = new core.rec.Rec(1 << 17);
         let last = process.hrtime(), shown = false, n = 0, spent = 0;
@@ -79,13 +83,13 @@ mgu.run({
             if (!shown) return;
             const t = process.hrtime(), dt = (t[0] - last[0]) + (t[1] - last[1]) / 1e9; last = t;
             const a = process.hrtime();
-            app.frame(R, dt, rc.W, rc.H);
+            draw(dt);
             try { rc.frame(R); } catch (e) { log.warn('renderer: ' + e); }
             const d = process.hrtime(a); spent += d[0] * 1e3 + d[1] / 1e6;
             if (++n % 600 === 0) { log.info('frame ' + (spent / 600).toFixed(2) + ' ms JS, ' + R.n + ' words, renderer ' + rc.stats.frames + ' fps ' + (rc.stats.avgUs / 1000).toFixed(2) + ' ms'); spent = 0; }
         });
         // kick the first frame after showing (the renderer ticks once it has one)
-        const kick = () => { if (shown && rc.ready) { last = process.hrtime(); app.frame(R, 1 / 60, rc.W, rc.H); try { rc.frame(R); } catch (e) { log.warn('renderer: ' + e); } } };
+        const kick = () => { if (shown && rc.ready) { last = process.hrtime(); draw(1 / 60); try { rc.frame(R); } catch (e) { log.warn('renderer: ' + e); } } };
         rc.on('ready', kick);
         rc.on('touch', (phase, x, y) => app.touch(phase, x, y));
         rc.on('closed', () => { log.info('HMI touched outside: hidden'); });

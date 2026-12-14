@@ -4,7 +4,7 @@
  *
  *   const s = new Sounds(dataDir, log);
  *   s.list -> [{ id, name, file, secs }]          s.remove(id)        s.play(id, volume)   s.stop()
- *   s.serve(true | false)  the phone page on port 8090 (10 minutes, then it closes itself); s.url(), s.code, s.note
+ *   s.serve(true | false)  the phone page on port 8470 (the one port the car lets a phone reach) (10 minutes, then it closes itself); s.url(), s.code, s.note
  *   s.player              the program that played the last sound, or why none could ('' before the first)
  *
  * From the phone (same Wi-Fi as the car: the phone's hotspot the car is on for the MGU Store's internet): the page
@@ -24,7 +24,10 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { URL } = require('url');      // (the head unit's Node 8 has no global URL)
 
-const PORT = 8090, MAX = 20, UP_MAX = 3 * 1024 * 1024, DL_MAX = 6 * 1024 * 1024, PLAY_MS = 10000, SERVE_MS = 10 * 60000;
+// 8470: the car's firewall lets only the phone (the hotspot's router) in, on this port alone (mgu-uplink); the
+// MGU Store's Phone access uses it too, so that must be off while a sound is added
+const PORT = 8470, MAX = 20, UP_MAX = 3 * 1024 * 1024, DL_MAX = 6 * 1024 * 1024, PLAY_MS = 10000, SERVE_MS = 10 * 60000;
+const LEASE = '/run/mgu-uplink/lease.json', CAR_WIFI = '172.16.222.97';
 const BIN = ['/usr/bin', '/bin', '/usr/local/bin', '/usr/sbin'];
 const PLAYERS = [
     ['gst-play-1.0', (f, v) => ['--no-interactive', '--volume=' + v, f]],
@@ -108,7 +111,13 @@ class Sounds {
         Object.keys(n).forEach((k) => (n[k] || []).forEach((a) => { if ((a.family === 'IPv4' || a.family === 4) && !a.internal) out.push(a.address); }));
         return out;
     }
-    url() { const a = this.addresses()[0]; return a ? 'http://' + a + ':' + PORT + '/?k=' + this.code : null; }
+    /** The address the phone reaches: the uplink's lease (phone hotspot or USB), else the car's own Wi-Fi. */
+    address() {
+        try { const l = JSON.parse(fs.readFileSync(LEASE, 'utf8')); if (l && l.ip) return l.ip; } catch (e) { /* no uplink now */ }
+        const a = this.addresses();
+        return a.indexOf(CAR_WIFI) >= 0 ? CAR_WIFI : a[0] || null;
+    }
+    url() { const a = this.address(); return a ? 'http://' + a + ':' + PORT + '/?k=' + this.code : null; }
     serving() { return !!this.server && Date.now() < this.until; }
 
     serve(on) {
@@ -117,7 +126,11 @@ class Sounds {
         if (this.server) return;
         this.code = Math.random().toString(36).slice(2, 8);
         const srv = this.server = http.createServer((req, res) => this._req(req, res));
-        srv.on('error', (e) => { this.note = 'Phone page could not start: ' + e.message; this.server = null; });
+        srv.on('error', (e) => {
+            this.note = e.code === 'EADDRINUSE' ? 'Turn off Phone access in the MGU Store first' : 'Phone page could not start: ' + e.message;
+            this.server = null;
+        });
+        srv.on('listening', () => { if (/Phone access|could not start/.test(this.note)) this.note = ''; });
         srv.listen(PORT, '0.0.0.0');
         const t = setInterval(() => { if (!this.serving()) { clearInterval(t); this.serve(false); } }, 5000);
     }
@@ -127,6 +140,8 @@ class Sounds {
         if (u.searchParams.get('k') !== this.code) return send(403, 'Scan the QR code on the car\'s screen again.');
         this.until = Date.now() + SERVE_MS;
         if (req.method === 'GET' && u.pathname === '/') return send(200, PAGE, 'text/html; charset=utf-8');
+        // what the app found in this car (seat controls, chime, player, car state): to copy and send for support
+        if (req.method === 'GET' && u.pathname === '/report') { let t; try { t = this.report ? this.report() : 'no report'; } catch (e) { t = 'report failed: ' + e.message; } return send(200, t); }
         if (req.method !== 'POST') return send(404, 'Not here');
         const chunks = []; let size = 0, over = false;
         req.on('data', (c) => { size += c.length; if (size > UP_MAX) { over = true; req.destroy(); } else chunks.push(c); });
@@ -189,6 +204,7 @@ button.alt{background:#2a2b30;color:#fff}#msg{margin-top:12px;color:#3ec46d}inpu
 <button class="alt" id="p">Listen</button><button id="u">Send to the car</button></div>
 <div class="box"><label>OR PASTE A LINK TO A SOUND FILE (THE CAR DOWNLOADS IT)</label><input id="url" placeholder="https://...">
 <button id="g">Send link to the car</button></div><div id="msg"></div>
+<div class="box"><label>CAR REPORT (SEAT CONTROLS, CHIME, PLAYER)</label><button class="alt" id="r">Open the report, then copy and send it</button></div>
 <script>
 const k=new URLSearchParams(location.search).get('k'),$=(i)=>document.getElementById(i),msg=(t,bad)=>{$('msg').textContent=t;$('msg').style.color=bad?'#ff7a1a':'#3ec46d'};
 let buf=null,ac=null,src=null;
@@ -204,6 +220,7 @@ const fade=Math.min(1,i/(R*0.02),(n-i)/(R*0.3));out.setInt16(44+i*2,Math.max(-1,
 $('u').onclick=async()=>{if(!buf)return msg('Pick a song first',1);msg('Sending...');
 const r=await fetch('/upload?k='+k+'&name='+encodeURIComponent($('n').value),{method:'POST',body:wav()}).catch(()=>null);msg(r?await r.text():'The car did not answer',!r||!r.ok)};
 $('g').onclick=async()=>{const r=await fetch('/link?k='+k,{method:'POST',body:JSON.stringify({url:$('url').value,name:$('n').value||'My sound'})}).catch(()=>null);msg(r?await r.text():'The car did not answer',!r||!r.ok)};
+$('r').onclick=()=>{location.href='/report?k='+k};
 </script></body></html>`;
 
 module.exports = { Sounds, wavSecs, cleanName, PORT };

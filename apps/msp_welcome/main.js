@@ -25,6 +25,8 @@ const U = require('./msp_ui');
 
 const W = 1600, SHOW_MS = 10000;
 const PAGES = ['Welcome', 'Sounds', 'Check'];
+let VERSION = '?';
+try { VERSION = require('./app.json').version; } catch (e) { /* not next to main.js */ }
 const CATALOG = '/etc/oap/someip/someip-interfaces.json';
 const STATES = { 1: 'Parked, locked', 2: 'Parked, locked', 3: 'Parked, locked', 5: 'Someone in the car', 7: 'Ignition on', 8: 'Starting', 10: 'Engine running', 12: 'Switching off' };
 const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
@@ -58,7 +60,30 @@ function background(bg) {
         handle = (handle + 1) & 255;
         // BMW's own gong (Speed Cameras' identifier 208)
         return Promise.resolve(signals.call(gong, 'requestGong', { handle, location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 }, 2500))
-            .then(() => true, (e) => { log.warn('gong: ' + (e && e.message || e)); return false; });
+            .then((r) => { s.chimeNote = 'sent, the car answered ' + JSON.stringify(r === undefined ? null : r).slice(0, 80); return true; },
+                (e) => { s.chimeNote = 'error: ' + (e && e.message || e); log.warn('gong: ' + s.chimeNote); return false; });
+    };
+    s.chimeNote = '';
+    // the car report on the phone page: everything needed to find out why a seat, chime or player does not work
+    sounds.report = () => {
+        let db = {};
+        try { db = JSON.parse(fs.readFileSync(CATALOG, 'utf8')); } catch (e) { db = { error: e.message }; }
+        const all = db.interfaces || {}, pick = {};
+        Object.keys(all).forEach((n) => { if (/seat|sitz|gongplayer/i.test(n)) pick[n] = all[n]; });
+        const types = {};
+        // the types the picked interfaces name (structs, enums), one level deep
+        JSON.stringify(pick).replace(/"([A-Za-z0-9_.]+)"/g, (m, t) => {
+            Object.keys(db).forEach((k) => { const d = db[k]; if (k !== 'interfaces' && d && typeof d === 'object' && d[t] !== undefined) types[k + ':' + t] = d[t]; });
+            return m;
+        });
+        let missing = null;
+        try { missing = JSON.parse(fs.readFileSync(path.join(__dirname, 'kit', 'missing-interfaces.json'), 'utf8')); } catch (e) { /* none */ }
+        return JSON.stringify({
+            app: 'msp_welcome ' + VERSION, at: new Date().toISOString(),
+            carState: cond, events: (s.events || []).slice(0, 10), chime: s.chimeNote || 'not tried yet', gongProxy: !!gong,
+            player: sounds.player || 'not tried yet', sounds: sounds.list.map((e) => e.name), missing,
+            catalogKeys: Object.keys(db), seatAndGong: pick, types,
+        }, null, 1);
     };
     // your sound; BMW's chime when it is the chime, or when no player on the head unit could play yours
     s.playSound = () => {
@@ -167,13 +192,13 @@ mgu.run({
                 for (let y = 0; y < code.size; y++) for (let x = 0; x < code.size; x++) if (code.get(x, y)) cv.fillRect(lx + 26 + (x + 1) * m, top + 100 + (y + 1) * m, m + 0.3, m + 0.3, '#000000');
             } else {
                 cv.fillRect(lx + 26, top + 100, q, q, U.C.TILE);
-                cv.text('No network', lx + 26 + q / 2, top + 196, 16, U.C.DIM, { align: 'center' });
+                cv.text(url ? 'Not ready' : 'No network', lx + 26 + q / 2, top + 196, 16, U.C.DIM, { align: 'center' });
             }
             ['1. Scan this with your phone\'s camera.', '2. Pick a sound or song on your phone.', '3. Cut the part you want (10 s at most).', '4. Tap Send. It shows up here.']
                 .forEach((l, i) => cv.text(l, lx + 230, top + 124 + i * 28, 17, U.C.TEXT));
             const note = S.note || (url ? 'Waiting for your phone...' : 'Put the car on your phone\'s hotspot (the Store\'s internet) first');
-            U.status(cv, lx + 26, bot - 64, note.slice(0, 48), url ? (/fail|could not/i.test(note) ? U.C.ORANGE : U.C.GREEN) : U.C.ORANGE);
-            cv.text(url ? 'Same Wi-Fi as the car · ' + url.replace(/\?k=.*/, '') : 'Or paste a link to a sound file on the phone page', lx + 26, bot - 30, 14, U.C.DIM, { literal: true });
+            U.status(cv, lx + 26, bot - 64, note.slice(0, 48), url ? (/fail|could not|first/i.test(note) ? U.C.ORANGE : U.C.GREEN) : U.C.ORANGE);
+            cv.text(url ? 'Phone on its hotspot for the car · ' + url.replace(/\?k=.*/, '') : 'Or paste a link to a sound file on the phone page', lx + 26, bot - 30, 14, U.C.DIM, { literal: true });
 
             U.panel(cv, rx, top, rw, bot - top);
             U.label(cv, rx + 30, top + 40, 'My sounds · tap one to make it the welcome sound');
@@ -185,7 +210,7 @@ mgu.run({
                 if (on) cv.circle(rx + 52, y + 24, 6, U.C.GOLD);
                 cv.text(e.name, rx + (on ? 68 : 46), y + 31, 20, on ? U.C.GOLD : U.C.CREAM, { literal: true });
                 if (e.secs) cv.text(e.secs.toFixed(1) + ' s', rx + rw - 250, y + 31, 18, U.C.DIM, { align: 'right', literal: true });
-                U.button(cv, rx + rw - 230, y + 6, 90, 34, 'PLAY', () => { if (e.id === 'chime') { const k = s.soundId(); s.pickSound('chime'); s.playSound(); s.pickSound(k); } else S.play(e.id, s.volume()); return re(); }, 'play.' + e.id, { size: 15 });
+                U.button(cv, rx + rw - 230, y + 6, 90, 34, 'PLAY', () => { if (e.id === 'chime') { const k = s.soundId(); s.pickSound('chime'); s.playSound(); s.pickSound(k); } else S.play(e.id, s.volume()).then((ok) => { S.note = ok ? 'Played with ' + S.player : 'Not played: ' + (S.player || 'no player on the car'); re(); }); return re(); }, 'play.' + e.id, { size: 15 });
                 if (e.id !== 'chime') U.button(cv, rx + rw - 126, y + 6, 76, 34, 'DELETE', () => { S.remove(e.id); if (cur === e.id) s.pickSound('chime'); return re(); }, 'del.' + e.id, { size: 13 });
             });
             cv.text((S.list.length) + ' of 20 sounds · ' + (S.player ? 'player: ' + S.player : 'player: found at the first play'), rx + 30, bot - 30, 14, /no sound/.test(S.player) ? U.C.ORANGE : U.C.DIM, { literal: true });
@@ -233,7 +258,8 @@ mgu.run({
             U.title(cv, rx, top, 'SEAT TEST', 'READ ONLY · NOTHING MOVES');
             cv.text('Looks up which seat controls your car lets apps use.', rx + 26, top + 112, 17, U.C.TEXT);
             U.button(cv, rx + 26, top + 130, 300, 50, seat ? 'LOOK AGAIN' : 'FIND SEAT CONTROLS', () => findSeat(), 'seat', { size: 18 });
-            (seat || []).slice(0, 9).forEach((l, i) => cv.text(l.slice(0, 78), rx + 26, top + 214 + i * 24, 15, U.C.CREAM, { literal: true }));
+            (seat || []).slice(0, 8).forEach((l, i) => cv.text(l.slice(0, 78), rx + 26, top + 214 + i * 24, 15, U.C.CREAM, { literal: true }));
+            if (seat) cv.text('Full details: Sounds page, scan the code, then CAR REPORT', rx + 26, top + 214 + 8 * 24 + 6, 15, U.C.GOLD, { literal: true });
         }
 
         async function render() {

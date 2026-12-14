@@ -28,12 +28,15 @@ function background(bg) {
     settings.onChange(() => { if (on() && settings.get('hud') !== false && !hud.cr) hud.start(); });
     let stopAll = false;
     if (bg.onPanic) bg.onPanic((v) => { stopAll = !!v; });
-    const s = { car, coach, hud, set, on, now: { mode: 'off' }, blink: true, stopAll: () => stopAll };
+    const s = { car, coach, hud, set, on, now: { mode: 'off' }, blink: true, testAt: -Infinity, stopAll: () => stopAll };
     setInterval(() => {
         const now = Date.now();
         s.now = coach.feed(now, car.data(), set());
         s.blink = Math.floor(now / BLINK_MS) % 2 === 0;
-        hud.show(on() && !stopAll && settings.get('hud') !== false ? s.now : null, s.blink);
+        // HUD TEST: 6 s of revs climbing to the shift point, so the HUD can be checked parked (it is blank at idle)
+        const t = (now - s.testAt) / 4000;
+        const shown = t >= 0 && t < 1.5 ? { mode: 'shift', fill: Math.min(1, t), flash: t >= 1, rpm: Math.round(1000 + Math.min(1, t) * (set().shift - 1000)), gear: 3 } : s.now;
+        hud.show(!stopAll && settings.get('hud') !== false && (on() || shown !== s.now) ? shown : null, s.blink);
     }, TICK_MS);
     return s;
 }
@@ -99,7 +102,8 @@ mgu.run({
             cv.fillRect(rx + 30, top + 186, CW * 1.6 + 24, CH * 1.6 + 16, '#000000');
             draw(st.mode === 'off' ? { mode: 'shift', fill: 0, rpm: d.rpm || 0, gear: st.gear } : st, s.blink, cv, rx + 42, top + 192, 1.6);
             const hs = settings.get('hud') === false ? 'HUD off in Settings' : 'HUD: ' + s.hud.state();
-            cv.text(d.demo ? 'Demo data (no car) · ' + hs : hs, rx + 30 + CW * 1.6 + 44, top + 240, 16, /off/.test(hs) ? U.C.ORANGE : U.C.DIM, { literal: true });
+            cv.text(d.demo ? 'Demo data (no car) · ' + hs : hs, rx + 30 + CW * 1.6 + 44, top + 214, 16, /off/.test(hs) ? U.C.ORANGE : U.C.DIM, { literal: true });
+            U.button(cv, rx + 30 + CW * 1.6 + 44, top + 236, 220, 46, 'HUD TEST', () => { if (!s.hud.cr) s.hud.start(); s.testAt = Date.now(); return render(); }, 'hudtest', { size: 17 });
             cv.fillRect(rx + 30, top + 334, rw - 60, 2, '#26292f');
             U.label(cv, rx + 30, top + 362, 'Last shifts');
             const log3 = s.coach.log.slice(0, 3);
