@@ -18,7 +18,7 @@ const Car = require('./kit/car');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const FuelWatch = require('./fuel');
 const { Trips, per100 } = require('./trips');
-const { Kombi } = require('./kombi');
+const { Kombi, backfillTrips } = require('./kombi');
 const U = require('./msp_ui');
 
 const W = 1600, TICK_MS = 500, SAVE_MS = 15000, STEP = 25;
@@ -58,6 +58,12 @@ function background(bg) {
         const r = tc.feed(now, { speed: d.speed, lph: lph !== null ? lph : (running ? null : 0), src, running: running ? 'running' : 'off', tank: kombi.tank });
         if (r.ended || now - lastSave > SAVE_MS) save();
     }, TICK_MS);
+    // trips counted with no fuel figure (before 1.1.0, or before the car's average came): litres from that average
+    function backfill() {
+        const n = kombi.avg === null ? 0 : backfillTrips(tc, kombi.avg);
+        if (n) { log.info('fuel: ' + n + ' trips given litres from the car\'s average ' + kombi.avg.toFixed(1) + ' L/100'); tc.ver++; save(); }
+    }
+    setInterval(backfill, 10000);
     const s = { tc, car, fuel, kombi, price, settings, src: null, stopAll: () => stopAll };
     return s;
 }

@@ -2,7 +2,7 @@
   "id": "msp_fuelcost",
   "title": "Fuel Cost",
   "description": "MS Performance Fuel Cost. What each drive costs in Iraqi dinar at your own fuel price: the trip's cost, kilometres, litres, IQD per km and L/100 km, the totals for today, this week and this month, and your last trips. Counts by itself from the car's start; the fuel comes from the engine unit (read only). Trip computer from cauliflowermossgrape's MGU App Kit apps (MIT).",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "vendor": "MS Performance",
   "author": "MS Performance (trip computer and fuel reading from cauliflowermossgrape/idrive7-apps, MIT)",
   "loggingId": "MSF1",
