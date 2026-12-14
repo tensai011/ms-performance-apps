@@ -1,0 +1,196 @@
+'use strict';
+/**
+ * Welcome Show by MS Performance - your car greets you: a light show on its outside lights and your own sound
+ * when you get in after it was locked. PARKED ONLY, ENGINE OFF: off until switched on in Settings.
+ *
+ * In the background from the head unit's start (app.json "autostart"): welcome.js watches the car's state; when
+ * someone gets in after the car was locked and left, the chosen show plays on the car's own lights (Light Show's
+ * lamp control: qm_lights.js and the kit files beside it, MIT) for at most 10 s, and the chosen sound plays
+ * inside (sounds.js, or BMW's own chime). Once in 15 minutes at most; starting the car stops it at once, and the
+ * lights only run while the car stands (under 1 km/h). Stop all (any kit app) stops it too.
+ * The screen: Welcome (the show, on / off, Play now) and Sounds (add from the phone by QR code, pick, delete).
+ */
+const fs = require('fs');
+const path = require('path');
+const mgu = require('./kit/mgu');
+const G = require('./kit/gauges');
+const { watchCondition } = require('./kit/condition');
+const { encode } = require('./kit/qr');
+const QMLights = require('./qm_lights');
+const P = require('./presets');
+const { F } = require('./strobe');
+const { Trigger } = require('./welcome');
+const { Sounds } = require('./sounds');
+const U = require('./msp_ui');
+
+const W = 1600, SHOW_MS = 10000;
+const PAGES = ['Welcome', 'Sounds'];
+const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
+// the shows: a kit light-music sequence (presets.js) by name, or one of Light Show's own
+const SHOWS = [['sweep', 'WELCOME SWEEP', 'Welcome'], ['wave', 'WAVE', 'Wave'], ['pulse', 'PULSE', 'Pulse'],
+    ['turn', 'IN TURN', 'Left right'], ['hazard', 'SLOW HAZARD', 'Hazard style'], ['show', 'LIGHT SHOW', null]];
+
+function background(bg) {
+    const { settings, log, signals, dataDir } = bg;
+    const stateFile = path.join(dataDir, 'welcome.json');
+    let st = {};
+    try { st = JSON.parse(fs.readFileSync(stateFile, 'utf8')) || {}; } catch (e) { /* first run */ }
+    const keep = () => { try { fs.writeFileSync(stateFile, JSON.stringify(st)); } catch (e) { log.warn('save: ' + e.message); } };
+
+    const speed = require('./kit/parked').watch(bg, log);
+    let cond = null, stopAll = false;
+    const lights = new QMLights.Lights({ signals, log, settings,
+        stopped: () => stopAll || (cond !== null && cond >= 8),
+        parked: () => { const v = speed.speed(); return v === null ? null : v < 1; } });
+    const sounds = new Sounds(dataDir, log);
+    let gong = null, handle = 90, timer = null;
+    signals.proxy(GONG, '1').then((p) => { gong = p; }).catch((e) => log.warn('gong: ' + (e && e.message || e)));
+
+    const s = { lights, sounds, settings, last: st.lastAt || 0, note: '', cond: () => cond, stopAll: () => stopAll };
+    s.soundId = () => st.sound || 'chime';
+    s.pickSound = (id) => { st.sound = id; keep(); };
+    s.volume = () => (Number(settings.get('volume')) || 60) / 100;
+
+    s.playSound = () => {
+        const id = s.soundId();
+        if (id !== 'chime' && sounds.get(id)) return sounds.play(id, s.volume());
+        if (!gong || typeof signals.call !== 'function') return Promise.resolve(false);
+        handle = (handle + 1) & 255;
+        // BMW's own gong (Speed Cameras' identifier 208)
+        return Promise.resolve(signals.call(gong, 'requestGong', { handle, location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 }, 2500))
+            .then(() => true, (e) => { log.warn('gong: ' + (e && e.message || e)); return false; });
+    };
+    s.stop = () => { clearTimeout(timer); lights.stop(); sounds.stop(); };
+    s.playShow = async () => {
+        const key = settings.get('show') || 'sweep', def = SHOWS.find((x) => x[0] === key) || SHOWS[0];
+        await lights.ensure();
+        const L = lights.lamps, why = lights.gate();
+        if (why || !L || !L.kind) { s.note = 'Lights: ' + (why || lights.err || 'no lamp control found'); return; }
+        const preset = def[2] && P.DEFAULTS.find((p) => p.name === def[2]);
+        if (preset && L.kind === 'fn') {
+            const loops = Math.max(1, Math.round(SHOW_MS / (P.BEATS * preset.beatMs)));
+            L.play(P.expand(preset.beats, !!F.hazard), { beatMs: preset.beatMs, loops }).catch((e) => log.warn('show: ' + e));
+        } else lights.show();     // Light show, or a car without the body controller's light functions
+        clearTimeout(timer);
+        timer = setTimeout(() => lights.stop(), SHOW_MS);
+        s.note = 'Playing: ' + def[1];
+    };
+    s.welcome = (why) => {
+        const h = new Date().getHours();
+        if (settings.get('onlyNight') === true && h >= 6 && h < 18) { s.note = 'Not played: only at night'; return; }
+        log.info('welcome (' + why + ')');
+        s.last = st.lastAt = Date.now(); keep();
+        s.playShow().catch((e) => log.warn('show: ' + e));
+        if (settings.get('sound') !== false) s.playSound().then((ok) => { if (!ok) s.note = 'Sound: ' + (sounds.player || 'not played'); });
+    };
+
+    const trig = new Trigger({ lastAt: st.lastAt });
+    watchCondition(signals, log, (n) => {
+        cond = n;
+        const a = trig.feed(Date.now(), n);
+        if (a === 'stop') s.stop();
+        if (a === 'play' && lights.enabled() && !stopAll) s.welcome('car state ' + n);
+    });
+    if (bg.onPanic) bg.onPanic((on) => { stopAll = !!on; if (on) s.stop(); });
+    return s;
+}
+
+mgu.run({
+    background,
+    async start(ctx) {
+        const { ui, settings, log } = ctx;
+        const s = ctx.background || background(Object.assign({ onPanic: ctx.onPanic }, ctx));
+        let page = settings.get('page') === 'sounds' ? 1 : 0;
+        const re = () => render();
+
+        function drawWelcome(cv, top, bot) {
+            const lx = 24, lw = 560, rx = lx + lw + 24, rw = W - 24 - rx, L = s.lights;
+            U.panel(cv, lx, top, lw, bot - top);
+            U.title(cv, lx, top, 'WELCOME SHOW', 'PARKED ONLY · ENGINE OFF');
+            ['Get in after the car was locked and the outside', 'lights play your show while your sound plays', 'inside. At most 10 s, once every 15 minutes.',
+                'Starting the car stops it at once.'].forEach((l, i) => cv.text(l, lx + 26, top + 116 + i * 25, 17, U.C.TEXT));
+            const why = L.gate(), on = L.enabled();
+            const state = !on ? ['Off: switch it on below', U.C.DIM] : s.stopAll() ? ['Stop all is on', U.C.ORANGE]
+                : L.running ? ['Playing now', U.C.GREEN] : s.note ? [s.note, /^Playing/.test(s.note) ? U.C.GREEN : U.C.ORANGE]
+                    : ['Ready: plays the next time you get in', U.C.GREEN];
+            U.status(cv, lx + 26, top + 248, state[0].slice(0, 46), state[1]);
+            if (s.last) cv.text('Last played ' + new Date(s.last).toLocaleString(), lx + 26, top + 276, 14, U.C.DIM, { literal: true });
+            cv.fillRect(lx + 26, bot - 94, lw - 52, 2, '#26292f');
+            const bw = (lw - 52 - 30) / 2;
+            U.button(cv, lx + 26, bot - 72, bw, 52, on ? 'WELCOME SHOW ON' : 'TURN ON', () => { settings.set('lightsEnable', !on, 'screen'); return re(); }, 'on', { sel: on, size: 18 });
+            U.button(cv, lx + 26 + bw + 30, bot - 72, bw, 52, L.running ? 'STOP' : 'PLAY NOW (TEST)', on && !why ? () => {
+                if (L.running) s.stop(); else { s.playShow().catch((e) => log.warn(e)); s.playSound(); }
+                return re();
+            } : null, 'test', { size: 18 });
+
+            U.panel(cv, rx, top, rw, bot - top);
+            U.label(cv, rx + 30, top + 40, 'Light show when you get in');
+            const sel = settings.get('show') || 'sweep', gw = (rw - 60 - 2 * 24) / 3;
+            SHOWS.forEach(([k, name], i) => {
+                const x = rx + 30 + (i % 3) * (gw + 24), y = top + 58 + Math.floor(i / 3) * 78;
+                U.button(cv, x, y, gw, 64, name + (k === 'show' ? ' · 15 S' : ''), () => { settings.set('show', k, 'screen'); return re(); }, 'show.' + k, { sel: k === sel, size: 19 });
+            });
+            if (L.lamps && L.lamps.kind && L.lamps.kind !== 'fn') cv.text('This car plays every show as the Light show (no body controller light functions)', rx + 30, top + 236, 14, U.C.DIM);
+            cv.fillRect(rx + 30, top + 252, rw - 60, 2, '#26292f');
+            const cur = s.soundId() === 'chime' ? 'BMW chime (built in)' : (s.sounds.get(s.soundId()) || { name: 'BMW chime' }).name;
+            [['Sound', settings.get('sound') === false ? 'Off' : cur], ['Volume', Math.round(s.volume() * 100) + ' %'],
+                ['Plays when', 'You get in'], ['Only at night', settings.get('onlyNight') === true ? 'On' : 'Off']].forEach(([k, v], i) => {
+                const x = rx + 30 + [0, 330, 480, 690][i];
+                U.label(cv, x, top + 290, k);
+                cv.text(v, x, top + 322, 20, U.C.CREAM, { font: 'bold', literal: true });
+            });
+            cv.text('Change these on the Sounds page and in Settings', rx + 30, top + 362, 14, U.C.DIM);
+        }
+
+        function drawSounds(cv, top, bot) {
+            const lx = 24, lw = 560, rx = lx + lw + 24, rw = W - 24 - rx, S = s.sounds;
+            S.serve(true);              // the phone page, while this page is used (it closes itself 10 min after)
+            U.panel(cv, lx, top, lw, bot - top);
+            U.title(cv, lx, top, 'ADD A SOUND', 'FROM YOUR PHONE');
+            const url = S.url(), q = 180;
+            if (url && S.serving()) {
+                const code = encode(Buffer.from(url), { version: 4, ecl: 'M' }), m = q / (code.size + 2);
+                cv.fillRect(lx + 26, top + 100, q, q, '#ffffff');
+                for (let y = 0; y < code.size; y++) for (let x = 0; x < code.size; x++) if (code.get(x, y)) cv.fillRect(lx + 26 + (x + 1) * m, top + 100 + (y + 1) * m, m + 0.3, m + 0.3, '#000000');
+            } else {
+                cv.fillRect(lx + 26, top + 100, q, q, U.C.TILE);
+                cv.text('No network', lx + 26 + q / 2, top + 196, 16, U.C.DIM, { align: 'center' });
+            }
+            ['1. Scan this with your phone\'s camera.', '2. Pick a sound or song on your phone.', '3. Cut the part you want (10 s at most).', '4. Tap Send. It shows up here.']
+                .forEach((l, i) => cv.text(l, lx + 230, top + 124 + i * 28, 17, U.C.TEXT));
+            const note = S.note || (url ? 'Waiting for your phone...' : 'Put the car on your phone\'s hotspot (the Store\'s internet) first');
+            U.status(cv, lx + 26, bot - 64, note.slice(0, 48), url ? (/fail|could not/i.test(note) ? U.C.ORANGE : U.C.GREEN) : U.C.ORANGE);
+            cv.text(url ? 'Same Wi-Fi as the car · ' + url.replace(/\?k=.*/, '') : 'Or paste a link to a sound file on the phone page', lx + 26, bot - 30, 14, U.C.DIM, { literal: true });
+
+            U.panel(cv, rx, top, rw, bot - top);
+            U.label(cv, rx + 30, top + 40, 'My sounds · tap one to make it the welcome sound');
+            const rows = [{ id: 'chime', name: 'BMW chime (built in)', secs: null }].concat(S.list).slice(0, 6), cur = s.soundId();
+            rows.forEach((e, i) => {
+                const y = top + 56 + i * 52, on = e.id === cur;
+                cv.fillRect(rx + 30, y, rw - 60, 46, on ? '#3a2a08' : i % 2 ? '#191b1f' : U.C.TILE);
+                if (typeof cv.target === 'function') cv.target(rx + 30, y, rw - 260, 46, () => { s.pickSound(e.id); return re(); }, 'pick.' + e.id, 0);
+                if (on) cv.circle(rx + 52, y + 24, 6, U.C.GOLD);
+                cv.text(e.name, rx + (on ? 68 : 46), y + 31, 20, on ? U.C.GOLD : U.C.CREAM, { literal: true });
+                if (e.secs) cv.text(e.secs.toFixed(1) + ' s', rx + rw - 250, y + 31, 18, U.C.DIM, { align: 'right', literal: true });
+                U.button(cv, rx + rw - 230, y + 6, 90, 34, 'PLAY', () => { if (e.id === 'chime') { const k = s.soundId(); s.pickSound('chime'); s.playSound(); s.pickSound(k); } else S.play(e.id, s.volume()); return re(); }, 'play.' + e.id, { size: 15 });
+                if (e.id !== 'chime') U.button(cv, rx + rw - 126, y + 6, 76, 34, 'DELETE', () => { S.remove(e.id); if (cur === e.id) s.pickSound('chime'); return re(); }, 'del.' + e.id, { size: 13 });
+            });
+            cv.text((S.list.length) + ' of 20 sounds · ' + (S.player ? 'player: ' + S.player : 'player: found at the first play'), rx + 30, bot - 30, 14, /no sound/.test(S.player) ? U.C.ORANGE : U.C.DIM, { literal: true });
+        }
+
+        async function render() {
+            const t = ctx.theme();
+            const cv = ctx.canvas(W, 520).clear(t.bg);
+            const top = G.TOP + 18, bot = G.pageBottom(cv) - 8;
+            if (page === 1) drawSounds(cv, top, bot); else { s.sounds.serve(false); drawWelcome(cv, top, bot); }
+            G.frame(cv, t, PAGES, page, [U.BADGE]);
+            await ui.image('MAIN_GFX', cv);
+        }
+        const go = (i) => { page = i; return render(); };
+        ui.onClick('BTN_PAGE', () => go((page + 1) % PAGES.length));
+        ctx.onTab((i) => go(i));
+        settings.onChange((k) => { if (k === 'lightsEnable' && settings.get(k) !== true) s.stop(); render(); });
+        ctx.loop('MAIN', 4, render);
+        render().catch((e) => log.warn('first render: ' + e));
+    },
+});

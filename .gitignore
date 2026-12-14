@@ -1,0 +1,5 @@
+dist/
+oap-sdk/
+preview/
+trips.json
+__pycache__/
