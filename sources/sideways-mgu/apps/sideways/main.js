@@ -72,10 +72,7 @@ mgu.run({
         // the car's own type: body style, steering side and drive, unless the user chose them
         live.onVehicle = (t) => { log.info('vehicle type: ' + JSON.stringify(t)); app.vehicle(t); };
 
-        // shortcut: BMW's own bottom bar (climate, shortcuts) lies over the lowest part of the app's area on
-        // iDrive 8 style screens and takes taps there; the app draws above it. 0 if a car shows no bar.
-        const BAR = 116;
-        const draw = (dt) => { app.frame(R, dt, rc.W, rc.H - BAR); if (BAR) R.rect(0, rc.H - BAR, rc.W, BAR, 0x000000ff); };
+        const draw = (dt) => app.frame(R, dt, rc.W, rc.H);
         const rc = new RenderConn('sideways', log, core);
         const R = new core.rec.Rec(1 << 17);
         let last = process.hrtime(), shown = false, n = 0, spent = 0;

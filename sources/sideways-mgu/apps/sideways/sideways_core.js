@@ -205,7 +205,7 @@ const THEMES = {
         hue: [1.0, 0.985, 1.13],
         line: [0.82, 0.81, 0.85],
         accent: hexRGB('#c8502c'), accent2: hexRGB('#e0613f'),
-        dim: hexRGB('#a9a7ad'), faint: hexRGB('#77757c'),
+        dim: hexRGB('#a9a7ad'), faint: hexRGB('#9a989f'),
         vig: [0.07, 0.07, 0.072],
         radius: 3, edge: 0.07, glass: false,
         // an even ambient: the whole ground a little lifted, no light following the car
@@ -219,7 +219,7 @@ const THEMES = {
         hue: [0.70, 0.98, 1.75],
         line: [0.62, 0.77, 1.0],
         accent: hexRGB('#2f86ff'), accent2: hexRGB('#4cb6ff'),
-        dim: [0.66, 0.73, 0.86], faint: [0.46, 0.53, 0.68],
+        dim: [0.66, 0.73, 0.86], faint: [0.56, 0.63, 0.78],
         vig: [0.008, 0.02, 0.05],
         radius: 14, edge: 0.16, glass: true,
         floor: { sky: [0x060b17ff, 0x0b162cff, 0x112240ff], grid: [0.18, 0.55, 1.0], gridMinor: [0.25, 0.45, 0.8], horizon: [0.40, 0.55, 0.95] },
@@ -4427,7 +4427,8 @@ class Hud {
         T.text(rec, 'mid', fl, rx + 30, 448, WHITE, 0);
         T.text(rec, 'labs', '°/S SWING', rx + 30 + T.width('mid', fl) + 10, 448, DIM, 0, 2);
         T.text(rec, 'lab', 'STEADINESS', rx + 236, 398, DIM, 0, 3);
-        const st = clamp(M.m.stability, 0, 1);
+        // only means something while the car is sliding: empty otherwise (it read full when parked)
+        const st = Math.abs(M.m.beta) > 8 ? clamp(M.m.stability, 0, 1) : 0;
         for (let i = 0; i < 10; i++) slant(rec, rx + 236 + i * 18, 424, 14, 24, 4, i < st * 10 ? angleColour(15 + i * 4, 0.95) : TM.tn(1, 1, 1, 0.08), i < st * 10 ? angleColour(15 + i * 4, 0.7) : TM.tn(1, 1, 1, 0.05));
         // estimate quality (live) or the session's numbers: the same label / value pairs, no box
         if (M.mode === 'LIVE') {
@@ -5447,8 +5448,10 @@ class Metrics {
         // counter-steer: wheels pointing away from the direction the car rotates into
         this.cs = beta > 3 ? Math.max(0, -d * R2D) : beta < -3 ? Math.max(0, d * R2D) : 0;
         // bicycle model slip angles (deg), sign as beta
-        this.af = -(Math.atan2(vy + this.a * s.yawRate, Math.abs(vx)) - d) * R2D;
-        this.ar = -Math.atan2(vy - this.b * s.yawRate, Math.abs(vx)) * R2D;
+        // below walking pace the tyres have no slip to speak of: the formula would only show the steering lock
+        const moving = s.speed > 2;
+        this.af = moving ? -(Math.atan2(vy + this.a * s.yawRate, Math.abs(vx)) - d) * R2D : 0;
+        this.ar = moving ? -Math.atan2(vy - this.b * s.yawRate, Math.abs(vx)) * R2D : 0;
         this.peakAngle = Math.max(this.peakAngle * Math.exp(-dt * 0.25), Math.abs(beta));
         return this;
     }

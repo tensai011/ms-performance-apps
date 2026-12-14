@@ -16,6 +16,7 @@ const fs = require('fs');
 const EventEmitter = require('events');
 
 const SOCKETS = process.env.SIDEWAYS_RENDER_SOCKET ? [process.env.SIDEWAYS_RENDER_SOCKET] : ['/run/mgu-render/render.sock', '/run/mgu-renderd/renderd.sock'];
+const BAR = 116;
 const M = { HELLO: 1, PLACE: 2, SHOW: 3, ATLAS: 4, RAMP: 5, LAYER: 6, FRAME: 7, CLAIM: 9 };
 const E = { READY: 101, TICK: 102, ERROR: 103, STATS: 104, TOUCH: 105, CLOSED: 106 };
 const X = { MODE: 0x4d520001, READY: 0x4d520101, STATE: 0x4d520102 };
@@ -74,9 +75,12 @@ class RenderConn extends EventEmitter {
         } else if (type === E.READY) {
             const sw = p.length >= 12 ? p.readUInt32LE(4) : 1920, sh = p.length >= 12 ? p.readUInt32LE(8) : 720;
             this.touch = p.length >= 16 && p.readUInt32LE(12) !== 0;
-            let a = { x: 0, y: 0, w: sw, h: sh };
+            // shortcut: BMW's bottom bar (climate, shortcuts) lies over the screen's lowest 116 of 720 lines on the
+            // iDrive 8 look and takes the taps there; the app's area stops above it, so every screen fits (scaled).
+            // Upgrade: read the bar's real height from the HMI when the renderer reports it.
+            let a = { x: 0, y: 0, w: sw, h: sh - Math.round(sh * BAR / 720) };
             this.area = a;
-            // logical: 720 high, as wide as the area allows (1920 on a full screen)
+            // logical: 720 high, as wide as the area allows (1920 on a full screen, wider above the bar)
             const scale = a.h / 720;
             this.W = Math.round(a.w / scale); this.H = 720; this.scale = scale;
             if (this.native) { const m = Buffer.alloc(4); m.writeUInt32LE(1, 0); this._msg(X.MODE, m); }

@@ -12,7 +12,7 @@ All MS Performance apps from **one link**. Add this repository once as a source 
 | Speed Cameras | `sheyar_speedcam` | 1.1.0 | Speed cameras ahead on the head-up display ([details](docs/SPEEDCAM.md)) |
 | M-Copilot | `m_copilot` | 2.0.0 | From M-Copilot ([details](sources/m-copilot/README.md)) |
 | Spotify | `spotify` | 2.0.0 | From M-Copilot's repository ([details](sources/m-copilot/README.md)) |
-| Sideways | `sideways` | 0.6.7 | Drift analyser, a fixed copy of jaimeen77-cmyk's Sideways (GPL-3.0, [details](sources/sideways-mgu/README.md)) |
+| Sideways | `sideways` | 0.6.8 | Drift analyser, a fixed copy of jaimeen77-cmyk's Sideways (GPL-3.0, [details](sources/sideways-mgu/README.md)) |
 
 ## Install (car)
 1. The car needs root access and MGU Store installed.
