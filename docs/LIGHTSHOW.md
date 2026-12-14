@@ -10,7 +10,7 @@ Made by **MS Performance**. A standalone MGU app that flashes the car's own outs
 
 | App | id | Version |
 |---|---|---|
-| Light Show | `sheyar_lightshow` | 1.1.0 |
+| Light Show | `sheyar_lightshow` | 1.2.0 |
 
 - **Lights**: Police, Strobe, In turn, Slow hazard, a 15 s Light show, Aeroplane, Stealth (LED headlights dark while
   parked: FLM01 / FLE, and since 1.1.0 FLM02 as on a G20, experimental), Test lights and Find hazards.

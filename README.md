@@ -8,7 +8,7 @@ All MS Performance apps from **one link**. Add this repository once as a source 
 | App | id | Version | What it does |
 |---|---|---|---|
 | Fuel Cost | `msp_fuelcost` | 1.1.0 | What each drive costs in IQD at your own fuel price |
-| Light Show | `sheyar_lightshow` | 1.1.0 | The car's outside lights for meets and videos ([details](docs/LIGHTSHOW.md)) |
+| Light Show | `sheyar_lightshow` | 1.2.0 | The car's outside lights for meets and videos ([details](docs/LIGHTSHOW.md)) |
 | Speed Cameras | `sheyar_speedcam` | 1.1.0 | Speed cameras ahead on the head-up display ([details](docs/SPEEDCAM.md)) |
 | M-Copilot | `m_copilot` | 2.0.0 | From M-Copilot ([details](sources/m-copilot/README.md)) |
 | Spotify | `spotify` | 2.0.0 | From M-Copilot's repository ([details](sources/m-copilot/README.md)) |

@@ -2,7 +2,7 @@
   "id": "sheyar_lightshow",
   "title": "Light Show",
   "description": "MS Performance Light Show. The car's own outside lights flashed for meets and videos: police, strobe, in turn, slow hazard, a 15 s light show, aeroplane and stealth, plus Light Music: your own 16-step light shows played to a song's tempo. For private property only: off until switched on in Settings, and only while parked, at most 30 s a press with a rest after. Every flash is the car's own light, switched off by the car itself. Made from the Lights tabs of Queensland Motorsport (MIT).",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "vendor": "MS Performance",
   "author": "MS Performance (light show code from Queensland Motorsport, MIT)",
   "loggingId": "LSH1",

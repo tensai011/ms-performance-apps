@@ -188,6 +188,22 @@ class Lights {
         if (!this.lamps || this.lamps.running) return;
         this.lamps.play([this.hazardStep(), [], [], []], { beatMs: 850, loops: 10, flashMs: 400 }).catch((e) => this.log.warn('lights: ' + e));
     }
+    /**
+     * (MS Performance 1.2.0) More shows, on the body controller's light functions like the rest: one light a step
+     * where it can, so a step is one request (~200 ms) and the show is as fast as the car's link allows.
+     */
+    more(id) {
+        if (!this.lamps || this.lamps.running) return;
+        const ROW = ['indL', 'parkL', 'cornL', 'fog', 'high', 'cornR', 'parkR', 'indR'];
+        const SHOWS = {
+            fastlr: [[['indL'], ['indR']], 150, 10],                                                 // fast left right: the indicators
+            knight: [ROW.concat(ROW.slice(1, -1).reverse()).map((f) => [f]), 150, 5],                // one light sweeping across and back
+            heartbeat: [[['high'], [], ['high'], [], [], [], [], []], 150, 6],                       // two quick flashes, a pause
+            frontrear: [[['high', 'fog'], [], ['brake', 'rearFog'], []], 200, 10],                  // front, then back
+        };
+        const sh = SHOWS[id];
+        if (sh) this._seq(sh[0], sh[1], sh[2]);
+    }
     stealth() { if (this.lamps && !this.lamps.running) this.lamps.stealth({}).catch((e) => this.log.warn('lights: ' + e)); }
     stop() { if (this.lamps) this.lamps.stop(); }
     /** Why the lights must wait now (the rest after a run, or the flashing budget), or null. */
@@ -282,19 +298,25 @@ function drawLights(cv, t, G, L, lay) {
     panel(cv, rx, top, rw, bot - top);
     const can = L.enabled() && L.lamps && L.lamps.kind && !why && !rest;
     const go = (k, fn) => (can && !run ? fn : null);
-    const bw = (rw - 48 - 3 * 18) / 4, bh = 88, by = top + 60, fnOk0 = L.lamps && L.lamps.kind === 'fn';
+    const bw = (rw - 48 - 3 * 18) / 4, bh = 64, by = top + 56, fnOk0 = L.lamps && L.lamps.kind === 'fn';
     [['POLICE', 'police', () => L.strobe('police')], ['STROBE', 'both', () => L.strobe('both')], ['IN TURN', 'alternate', () => L.strobe('alternate')], ['SLOW HAZARD', 'hazard', () => L.slowHazard(), true]].forEach((b, i) => {
         const ok = can && !run && (!b[3] || fnOk0);
         button(cv, rx + 24 + i * (bw + 18), by, bw, bh, b[0], ok ? '#1e2126' : '#17191c', ok ? CREAM : '#4a4e55', b[3] && !fnOk0 ? null : go(b[1], b[2]), 'lt.' + b[1], 21);
     });
-    const by2 = by + bh + 22, bw2 = (rw - 48 - 2 * 18) / 3;
+    const by2 = by + bh + 16, bw2 = (rw - 48 - 2 * 18) / 3;
     button(cv, rx + 24, by2, bw2, bh, 'LIGHT SHOW · 15 S', can && !run ? GOLD : '#17191c', can && !run ? '#111111' : '#4a4e55', go('show', () => L.show()), 'lt.show', 22);
     const fnOk = L.lamps && L.lamps.kind === 'fn';
     button(cv, rx + 24 + bw2 + 18, by2, bw2, bh, 'AEROPLANE', can && !run && fnOk ? '#1e2126' : '#17191c', can && !run && fnOk ? CREAM : '#4a4e55', fnOk ? go('plane', () => L.aeroplane()) : null, 'lt.plane', 22);
     const st = L.stealthOk();
     button(cv, rx + 24 + 2 * (bw2 + 18), by2, bw2, bh, 'STEALTH', can && !run && st ? '#1e2126' : '#17191c', can && !run && st ? CREAM : '#4a4e55', st ? go('stealth', () => L.stealth()) : null, 'lt.stealth', 22);
-    if (L.lamps && L.lamps.kind && !st) cv.text('Stealth needs LED headlights with their own unit (none answered)', rx + 24 + 2 * (bw2 + 18) + bw2 / 2, by2 + bh + 22, 13, DIM, { align: 'center' });
-    if (L.lamps && L.lamps.kind && !fnOk) cv.text('Aeroplane / slow hazard need the body controller\'s light functions', rx + 24 + bw2 + 18 + bw2 / 2, by2 + bh + 22, 13, DIM, { align: 'center' });
+    // (MS Performance 1.2.0) a third row: the new shows
+    const by3 = by2 + bh + 16;
+    [['FAST L / R', 'fastlr'], ['KNIGHT RIDER', 'knight'], ['HEARTBEAT', 'heartbeat'], ['FRONT / REAR', 'frontrear']].forEach((b, i) => {
+        const ok = can && !run && fnOk;
+        button(cv, rx + 24 + i * (bw + 18), by3, bw, bh, b[0], ok ? '#1e2126' : '#17191c', ok ? CREAM : '#4a4e55', fnOk ? go(b[1], () => L.more(b[1])) : null, 'lt.' + b[1], 20);
+    });
+    if (L.lamps && L.lamps.kind && !st) cv.text('Stealth needs LED headlights with their own unit (none answered)', rx + 24 + 2 * (bw2 + 18) + bw2 / 2, by3 + bh + 20, 13, DIM, { align: 'center' });
+    if (L.lamps && L.lamps.kind && !fnOk) cv.text('Aeroplane / slow hazard need the body controller\'s light functions', rx + 24 + bw2 + 18 + bw2 / 2, by3 + bh + 20, 13, DIM, { align: 'center' });
     // STOP, always there while something runs
     const sy = bot - 100;
     button(cv, rx + 24, sy, rw - 48 - 22, 74, run ? 'STOP' : 'STOP (nothing running)', run ? RED : '#17191c', run ? '#ffffff' : '#4a4e55', run ? () => L.stop() : null, 'lt.stop', 26);
