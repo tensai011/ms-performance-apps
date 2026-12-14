@@ -42,7 +42,11 @@ the car. No BMW SDK or firmware file is in this repository.
 ![History](docs/shots/fuelcost-history.png)
 
 ## Shift Coach
-![Shift Coach](docs/shots/shiftcoach.png)
+![Shift Coach, Drive page](docs/shots/shiftcoach-drive.png)
+
+The Drive page is the HUD's lights across the whole screen, so the coach works on the central display too; Setup has the shift point, launch revs and the last shifts.
+
+![Shift Coach, Setup page](docs/shots/shiftcoach.png)
 
 | Standing, revs held | Accelerating | Shift now |
 |---|---|---|
@@ -59,7 +63,7 @@ the car. No BMW SDK or firmware file is in this repository.
 ## Welcome Show
 ![Welcome Show](docs/shots/welcome.png)
 
-- **Off until you switch it on.** When you get in after the car was locked, the outside lights play your show
+- **Off until you switch it on.** When you get in after the car was locked, the outside lights play your show (and starting the car with no welcome in the last 15 minutes plays your sound)
   (Welcome sweep, Wave, Pulse, In turn, Slow hazard or the Light show) and your sound plays inside.
 - **Safety:** parked only (under 1 km/h) with the engine off; at most 10 s; once every 15 minutes; pressing Start
   stops it at once, and so does Stop all. Every flash is the car's own light function, switched off by the car itself.

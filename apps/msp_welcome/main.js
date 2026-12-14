@@ -24,7 +24,9 @@ const { Sounds } = require('./sounds');
 const U = require('./msp_ui');
 
 const W = 1600, SHOW_MS = 10000;
-const PAGES = ['Welcome', 'Sounds'];
+const PAGES = ['Welcome', 'Sounds', 'Check'];
+const CATALOG = '/etc/oap/someip/someip-interfaces.json';
+const STATES = { 1: 'Parked, locked', 2: 'Parked, locked', 3: 'Parked, locked', 5: 'Someone in the car', 7: 'Ignition on', 8: 'Starting', 10: 'Engine running', 12: 'Switching off' };
 const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
 // the shows: a kit light-music sequence (presets.js) by name, or one of Light Show's own
 const SHOWS = [['sweep', 'WELCOME SWEEP', 'Welcome'], ['wave', 'WAVE', 'Wave'], ['pulse', 'PULSE', 'Pulse'],
@@ -51,14 +53,18 @@ function background(bg) {
     s.pickSound = (id) => { st.sound = id; keep(); };
     s.volume = () => (Number(settings.get('volume')) || 60) / 100;
 
-    s.playSound = () => {
-        const id = s.soundId();
-        if (id !== 'chime' && sounds.get(id)) return sounds.play(id, s.volume());
+    s.chime = () => {
         if (!gong || typeof signals.call !== 'function') return Promise.resolve(false);
         handle = (handle + 1) & 255;
         // BMW's own gong (Speed Cameras' identifier 208)
         return Promise.resolve(signals.call(gong, 'requestGong', { handle, location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 }, 2500))
             .then(() => true, (e) => { log.warn('gong: ' + (e && e.message || e)); return false; });
+    };
+    // your sound; BMW's chime when it is the chime, or when no player on the head unit could play yours
+    s.playSound = () => {
+        const id = s.soundId();
+        if (id === 'chime' || !sounds.get(id)) return s.chime();
+        return sounds.play(id, s.volume()).then((ok) => ok || s.chime());
     };
     s.stop = () => { clearTimeout(timer); lights.stop(); sounds.stop(); };
     s.playShow = async () => {
@@ -85,11 +91,18 @@ function background(bg) {
     };
 
     const trig = new Trigger({ lastAt: st.lastAt });
+    s.events = [];      // the car's last states, for the Check page: [time, state]
     watchCondition(signals, log, (n) => {
         cond = n;
+        s.events.unshift([Date.now(), n]); s.events.length = Math.min(s.events.length, 6);
         const a = trig.feed(Date.now(), n);
-        if (a === 'stop') s.stop();
+        if (a === 'stop' || a === 'start') s.stop();
         if (a === 'play' && lights.enabled() && !stopAll) s.welcome('car state ' + n);
+        if (a === 'start' && lights.enabled() && !stopAll && settings.get('sound') !== false) {
+            log.info('welcome sound (car started)');
+            s.last = st.lastAt = Date.now(); keep();
+            s.playSound().then((ok) => { s.note = ok ? 'Welcome sound played at the start' : 'Sound: ' + (sounds.player || 'not played'); });
+        }
     });
     if (bg.onPanic) bg.onPanic((on) => { stopAll = !!on; if (on) s.stop(); });
     return s;
@@ -178,11 +191,56 @@ mgu.run({
             cv.text((S.list.length) + ' of 20 sounds · ' + (S.player ? 'player: ' + S.player : 'player: found at the first play'), rx + 30, bot - 30, 14, /no sound/.test(S.player) ? U.C.ORANGE : U.C.DIM, { literal: true });
         }
 
+        /**
+         * The seat test (read only): which seat interfaces this car's head unit offers apps, from its own interface
+         * list. Nothing is sent to the car: it only reads a file on the head unit.
+         */
+        let seat = null;
+        function findSeat() {
+            try {
+                const db = JSON.parse(fs.readFileSync(CATALOG, 'utf8')), have = db.interfaces || {};
+                const out = [];
+                Object.keys(have).forEach((name) => {
+                    const i = have[name] || {}, parts = [];
+                    ['fields', 'attributes', 'methods', 'events', 'broadcasts'].forEach((k) => { if (i[k] && typeof i[k] === 'object') parts.push.apply(parts, Object.keys(i[k])); });
+                    const hit = parts.filter((p) => /seat|sitz|memory|lumbar|massage/i.test(p));
+                    if (/seat|sitz|memory|comfort/i.test(name) || hit.length) out.push(name.replace(/^de\.bmw\./, '') + ': ' + (hit.length ? hit.slice(0, 6).join(', ') : parts.slice(0, 5).join(', ')));
+                });
+                seat = out.length ? out : ['No seat interface in this car\'s list (' + Object.keys(have).length + ' interfaces looked at)'];
+            } catch (e) { seat = ['Could not read the interface list: ' + e.message]; }
+            log.info('seat test: ' + seat.join(' | '));
+            return render();
+        }
+
+        function drawCheck(cv, top, bot) {
+            const lx = 24, lw = 700, rx = lx + lw + 24, rw = W - 24 - rx;
+            U.panel(cv, lx, top, lw, bot - top);
+            U.title(cv, lx, top, 'WHAT THE APP SEES', 'PHOTOGRAPH THIS PAGE AND SEND IT');
+            const ev = s.events || [], c = s.cond();
+            cv.text('Car state: ' + (c ? (STATES[c] || 'state ' + c) : 'nothing received yet'), lx + 26, top + 118, 20, c ? U.C.CREAM : U.C.ORANGE, { font: 'bold', literal: true });
+            ev.slice(0, 5).forEach(([t, n], i) => cv.text(new Date(t).toLocaleTimeString() + '  ' + (STATES[n] || 'state ' + n), lx + 26, top + 148 + i * 22, 15, U.C.DIM, { literal: true }));
+            let missing = [];
+            try { missing = Object.keys(JSON.parse(fs.readFileSync(path.join(__dirname, 'kit', 'missing-interfaces.json'), 'utf8'))); } catch (e) { /* none */ }
+            const L = s.lights;
+            [['Lights', !L.enabled() ? 'Welcome show is off' : L.lamps && L.lamps.kind ? 'lamp control found (' + (L.lamps.kindName || L.lamps.kind) + ')' : L.err || 'found at the first show'],
+                ['Sound player', s.sounds.player || 'found at the first PLAY'],
+                ['Missing in this car', missing.length ? missing.map((m) => m.split('.').pop()).join(', ') : 'nothing']].forEach(([k, v], i) => {
+                U.label(cv, lx + 26, top + 286 + i * 44, k);
+                cv.text(String(v).slice(0, 70), lx + 26, top + 306 + i * 44, 16, U.C.CREAM, { literal: true });
+            });
+
+            U.panel(cv, rx, top, rw, bot - top);
+            U.title(cv, rx, top, 'SEAT TEST', 'READ ONLY · NOTHING MOVES');
+            cv.text('Looks up which seat controls your car lets apps use.', rx + 26, top + 112, 17, U.C.TEXT);
+            U.button(cv, rx + 26, top + 130, 300, 50, seat ? 'LOOK AGAIN' : 'FIND SEAT CONTROLS', () => findSeat(), 'seat', { size: 18 });
+            (seat || []).slice(0, 9).forEach((l, i) => cv.text(l.slice(0, 78), rx + 26, top + 214 + i * 24, 15, U.C.CREAM, { literal: true }));
+        }
+
         async function render() {
             const t = ctx.theme();
             const cv = ctx.canvas(W, 520).clear(t.bg);
             const top = G.TOP + 18, bot = G.pageBottom(cv) - 8;
-            if (page === 1) drawSounds(cv, top, bot); else { s.sounds.serve(false); drawWelcome(cv, top, bot); }
+            if (page === 1) drawSounds(cv, top, bot); else { s.sounds.serve(false); if (page === 2) drawCheck(cv, top, bot); else drawWelcome(cv, top, bot); }
             G.frame(cv, t, PAGES, page, [U.BADGE]);
             await ui.image('MAIN_GFX', cv);
         }

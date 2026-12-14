@@ -48,10 +48,27 @@ mgu.run({
             return render();
         };
 
+        let page = 0;
+        const PAGES = ['Drive', 'Setup'];
+        /** Drive: the HUD's card across the whole screen, so the coach works on the central display too. */
+        function drawDrive(cv, top, bot) {
+            const d = s.car.data(), st = s.now, k = Math.min((W - 80) / CW, (bot - top - 70) / CH);
+            const x = (W - CW * k) / 2, y = top + 46;
+            cv.fillRect(0, top - 18, W, bot - top + 26, '#000000');
+            draw(st.mode === 'off' ? { mode: 'shift', fill: 0, rpm: d.rpm || 0, gear: st.gear } : st, s.blink, cv, x, y, k);
+            U.label(cv, x, top + 22, st.mode === 'launch' ? 'Launch window ± 200 rpm' : 'Revs · lights to the shift point ' + U.thousands(s.set().shift));
+            cv.text('GEAR', x + CW * k, top + 22, 14, U.C.DIM, { font: 'bold', align: 'right', spacing: 0.25 });
+            const last = s.coach.log[0];
+            const hs = settings.get('hud') === false ? 'HUD off in Settings' : 'HUD: ' + s.hud.state();
+            cv.text((d.demo ? 'Demo data (no car) · ' : '') + hs + (last ? '   ·   last: ' + (last.kind === 'launch' ? 'launch ' : last.from + ' > ' + last.to + ' ') + U.thousands(last.rpm) + ' rpm, ' + last.grade : ''),
+                W / 2, bot - 6, 16, /off/.test(hs) ? U.C.ORANGE : U.C.DIM, { align: 'center', literal: true });
+        }
+
         async function render() {
             const t = ctx.theme();
             const cv = ctx.canvas(W, 520).clear(t.bg);
             const top = G.TOP + 18, bot = G.pageBottom(cv) - 8, lx = 24, lw = 640, rx = lx + lw + 24, rw = W - 24 - rx;
+            if (page === 0) { drawDrive(cv, top, bot); G.frame(cv, t, PAGES, page, [U.BADGE]); return ui.image('MAIN_GFX', cv); }
             const set = s.set();
 
             U.panel(cv, lx, top, lw, bot - top);
@@ -92,9 +109,12 @@ mgu.run({
                 const w = cv.text(what + U.thousands(e.rpm) + ' rpm', rx + 30, y, 20, U.C.CREAM, { literal: true });
                 cv.text('· ' + e.grade, rx + 40 + w, y, 20, e.good ? U.C.GREEN : U.C.GOLD, { literal: true });
             });
-            G.frame(cv, t, ['Coach'], 0, [U.BADGE]);
+            G.frame(cv, t, PAGES, page, [U.BADGE]);
             await ui.image('MAIN_GFX', cv);
         }
+        const go = (i) => { page = i; return render(); };
+        ui.onClick('BTN_PAGE', () => go((page + 1) % PAGES.length));
+        ctx.onTab((i) => go(i));
         settings.onChange(() => render());
         ctx.loop('MAIN', 10, render);
         render().catch((e) => log.warn('first render: ' + e));

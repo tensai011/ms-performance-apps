@@ -2,7 +2,7 @@
   "id": "msp_shiftcoach",
   "title": "Shift Coach",
   "description": "MS Performance Shift Coach. Your shift point and launch revs as lights on the head-up display: standing with the revs held, the lights go green in your launch window; driving, they fill as the revs climb and flash red with SHIFT at your shift point. Every shift and launch is graded on the screen. Only lights: it never touches the engine or the gearbox. Needs Cluster renderer (robertnisipeanu/idrive-apps) for the HUD.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "vendor": "MS Performance",
   "author": "MS Performance",
   "loggingId": "MSS1",
@@ -39,6 +39,10 @@
       "kind": "canvas",
       "title": "Shift Coach",
       "buttons": [
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
         [
           "BTN_SETTINGS",
           "Settings"

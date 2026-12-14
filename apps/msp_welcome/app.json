@@ -1,8 +1,8 @@
 {
   "id": "msp_welcome",
   "title": "Welcome Show",
-  "description": "MS Performance Welcome Show. When you get in after the car was locked, its outside lights play a short show (a welcome sweep, wave, pulse, in turn, slow hazard or the Light show) and your own sound plays inside: add songs and sounds from your phone by scanning a QR code, or keep BMW's chime. Parked only with the engine off, at most 10 s, once every 15 minutes; starting the car stops it. Off until switched on. Light control from Light Show and Queensland Motorsport (MIT).",
-  "version": "1.0.0",
+  "description": "MS Performance Welcome Show. When you get in after the car was locked, its outside lights play a short show (a welcome sweep, wave, pulse, in turn, slow hazard or the Light show) and your own sound plays inside: add songs and sounds from your phone by scanning a QR code, or keep BMW's chime. Starting the car with no welcome before plays your sound. Lights parked only with the engine off, at most 10 s, once every 15 minutes; starting the car stops it. Off until switched on. Light control from Light Show and Queensland Motorsport (MIT).",
+  "version": "1.1.0",
   "vendor": "MS Performance",
   "author": "MS Performance (light control from Queensland Motorsport's qm-apps and the MGU App Kit, MIT)",
   "loggingId": "MSW1",

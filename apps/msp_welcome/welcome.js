@@ -8,7 +8,8 @@
  * Plays when someone gets in after the car was locked and left: the state goes from parked (1-3) to someone in the
  * car (5, WOHNEN). The head unit itself may only wake with the door, so a first state of 5 seen in the first
  * 90 s after the app started counts too. Never more than once in 15 minutes. Stops as soon as the car starts
- * (8 and up: starting, ready to drive), so it only ever runs parked with the engine off.
+ * (8 and up: starting, ready to drive), so the lights only ever run parked with the engine off. Starting the car
+ * with no welcome in the last 15 minutes gives 'start': the welcome sound alone.
  */
 const GAP_MS = 15 * 60000, BOOT_MS = 90000;
 
@@ -22,7 +23,11 @@ class Trigger {
         if (typeof n !== 'number') return null;
         const prev = this.prev;
         this.prev = n;
-        if (n >= 8) return 'stop';
+        if (n >= 8) {
+            // the car started: a welcome sound if nothing played in the last 15 minutes (the lights stay off)
+            if (prev !== undefined && prev < 8 && now - this.lastAt >= GAP_MS) { this.lastAt = now; return 'start'; }
+            return 'stop';
+        }
         if (n !== 5 || prev === 5) return null;
         const fromParked = prev >= 1 && prev <= 3, fresh = prev === undefined && now - this.startT < BOOT_MS;
         if (!fromParked && !fresh) return null;
@@ -40,6 +45,10 @@ if (require.main === module) {
     assert.strictEqual(w.feed(1000, 2), null);
     assert.strictEqual(w.feed(2000, 5), 'play', 'parked -> someone in');
     assert.strictEqual(w.feed(3000, 10), 'stop', 'engine start stops it');
+    let w2 = new Trigger({ startT: 0 });
+    w2.feed(1000, 7);
+    assert.strictEqual(w2.feed(2000, 8), 'start', 'a start with no welcome before: the sound');
+    assert.strictEqual(w2.feed(3000, 10), 'stop');
     w.feed(4000, 2);
     assert.strictEqual(w.feed(5000, 5), null, 'not again within 15 min');
     w.feed(6000, 2);
